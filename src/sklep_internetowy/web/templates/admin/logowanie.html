@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "makra.html" import csrf, pole %}
+{% block tytul %}Logowanie | Ziarno i Liść{% endblock %}
+{% block tresc %}
+<form method="post" class="waski">
+  <h1>Panel sklepu</h1>
+  {{ csrf() }}
+  {{ pole('haslo', 'Hasło', '', 'password', required=true, autofocus=true, autocomplete='current-password') }}
+  <button class="przycisk">Zaloguj</button>
+</form>
+{% endblock %}

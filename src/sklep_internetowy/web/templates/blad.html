@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block tytul %}Błąd {{ kod }} | Ziarno i Liść{% endblock %}
+{% block tresc %}
+<h1>Błąd {{ kod }}</h1>
+<p>{{ opis }}</p>
+<p><a href="{{ url_for('sklep.katalog') }}">Wróć do sklepu</a></p>
+{% endblock %}

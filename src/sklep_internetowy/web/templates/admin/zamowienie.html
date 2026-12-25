@@ -1,0 +1,27 @@
+{% extends "admin/base.html" %}
+{% from "makra.html" import csrf, status, podsumowanie %}
+{% block tresc %}
+<h1>Zamówienie {{ z.numer }}</h1>
+<div class="dwie">
+  <div>
+    <p>{{ status(z.status) }}</p>
+    <p>{{ z.klient }}, {{ z.email }}<br>{{ z.adres }}</p>
+    <div class="tabela"><table>
+      <thead><tr><th>Produkt</th><th class="l">Cena</th><th class="l">Sztuki</th><th class="l">Wartość</th></tr></thead>
+      <tbody>{% for p in z.pozycje %}<tr><td>{{ p.nazwa }}</td><td class="l">{{ p.cena_gr|zl }}</td><td class="l">{{ p.ilosc }}</td><td class="l">{{ p.wartosc_gr|zl }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <h2>Historia</h2>
+    <ul class="lista">{% for h in z.historia %}<li>{{ h.kiedy.strftime('%d.%m.%Y %H:%M') }}: {{ h.status }}</li>{% endfor %}</ul>
+  </div>
+  <aside class="panel">
+    {{ podsumowanie(z.produkty_gr, z.dostawa_gr, z.rabat_gr, z.razem_gr, z.kod.kod if z.kod) }}
+    {% if z.stan.nastepne %}
+    <form method="post" class="stos">{{ csrf() }}
+      {% for s in z.stan.nastepne %}
+      <button name="status" value="{{ s.value }}" class="przycisk pelny {{ 'drugi' if s.value == 'anulowane' }}">{{ 'Anuluj zamówienie' if s.value == 'anulowane' else 'Oznacz jako ' ~ s.value }}</button>
+      {% endfor %}
+    </form>
+    {% else %}<p class="cichy">Status końcowy, nie można go już zmienić.</p>{% endif %}
+  </aside>
+</div>
+{% endblock %}

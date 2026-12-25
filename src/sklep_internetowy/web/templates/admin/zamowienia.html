@@ -1,0 +1,18 @@
+{% extends "admin/base.html" %}
+{% from "makra.html" import status %}
+{% block tresc %}
+<h1>Zamówienia</h1>
+<div class="okresy">
+  <a href="{{ url_for('.zamowienia') }}" {% if not wybrany %}aria-current="true"{% endif %}>wszystkie {{ liczby.values()|sum }}</a>
+  {% for s in statusy %}<a href="{{ url_for('.zamowienia', status=s.value) }}" {% if s == wybrany %}aria-current="true"{% endif %}>{{ s.value }} {{ liczby.get(s.value, 0) }}</a>{% endfor %}
+</div>
+<div class="tabela"><table>
+  <thead><tr><th>Numer</th><th>Data</th><th>Klient</th><th>Status</th><th class="l">Kwota</th></tr></thead>
+  <tbody>{% for z in zamowienia %}<tr>
+    <td><a href="{{ url_for('.zamowienie', numer=z.numer) }}">{{ z.numer }}</a></td>
+    <td>{{ z.utworzono.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ z.klient }}</td>
+    <td>{{ status(z.status) }}</td><td class="l">{{ z.razem_gr|zl }}</td>
+  </tr>{% else %}<tr><td colspan="5">Brak zamówień.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if zamowienia|length == 100 %}<p class="cichy">Lista pokazuje 100 najnowszych zamówień.</p>{% endif %}
+{% endblock %}

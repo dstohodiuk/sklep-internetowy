@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "makra.html" import csrf %}
+{% block tytul %}Panel | Ziarno i Liść{% endblock %}
+{% block podnaglowek %}
+<nav class="podmenu" aria-label="Panel"><div class="szer">
+  {% for cel, nazwa, grupa in [('admin.pulpit','Raporty',['admin.pulpit']), ('admin.zamowienia','Zamówienia',['admin.zamowienia','admin.zamowienie']), ('admin.produkty','Produkty',['admin.produkty','admin.produkt']), ('admin.kody','Kody rabatowe',['admin.kody'])] %}
+  <a href="{{ url_for(cel) }}" {% if request.endpoint in grupa %}aria-current="page"{% endif %}>{{ nazwa }}</a>
+  {% endfor %}
+  <form method="post" action="{{ url_for('admin.wyloguj') }}">{{ csrf() }}<button class="tekstowy">Wyloguj</button></form>
+</div></nav>
+{% endblock %}

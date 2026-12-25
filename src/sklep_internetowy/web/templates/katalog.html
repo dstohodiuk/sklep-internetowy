@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "makra.html" import obrazek %}
+{% block podnaglowek %}
+<section class="powitanie">
+  <div class="szer">
+    <h1>Kawa i herbata do parzenia w domu</h1>
+    <p>Ziarna, liście i porządny sprzęt. Od 200 zł wysyłamy za darmo.</p>
+  </div>
+</section>
+{% endblock %}
+{% block tresc %}
+<form class="filtry" method="get" role="search">
+  <input type="search" name="q" value="{{ request.args.q }}" placeholder="Szukaj, np. jaśmin" aria-label="Szukaj produktów">
+  <select name="kategoria" aria-label="Kategoria">
+    <option value="">Wszystkie kategorie</option>
+    {% for k in kategorie %}<option value="{{ k.id }}" {{ 'selected' if k.id == wybrana }}>{{ k.nazwa }}</option>{% endfor %}
+  </select>
+  <select name="sortuj" aria-label="Sortowanie">
+    {% for w, o in [('nazwa', 'Według nazwy'), ('cena-rosnaco', 'Od najtańszych'), ('cena-malejaco', 'Od najdroższych')] %}
+    <option value="{{ w }}" {{ 'selected' if request.args.sortuj == w }}>{{ o }}</option>{% endfor %}
+  </select>
+  <button class="przycisk drugi">Pokaż</button>
+</form>
+{% if produkty %}
+<ul class="siatka">
+  {% for p in produkty %}
+  <li>
+    <a class="karta" href="{{ url_for('sklep.produkt', produkt_id=p.id) }}">
+      {{ obrazek(p) }}
+      <span class="nazwa">{{ p.nazwa }}</span>
+      <span class="cena">{{ p.cena_gr|zl }}</span>
+      {% if p.stan == 0 %}<span class="stan brak">Wyprzedane</span>
+      {% elif p.stan < 5 %}<span class="stan malo">Zostało {{ p.stan }} szt.</span>{% endif %}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="pusto">Nic nie pasuje do tych filtrów. <a href="{{ url_for('sklep.katalog') }}">Pokaż wszystkie produkty</a></p>
+{% endif %}
+{% endblock %}

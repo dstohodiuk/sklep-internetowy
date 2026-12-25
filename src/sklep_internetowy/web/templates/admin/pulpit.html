@@ -1,0 +1,61 @@
+{% extends "admin/base.html" %}
+{% block tresc %}
+<div class="tytul">
+  <h1>Sprzedaż</h1>
+  <div class="okresy">
+    {% for o in okresy %}<a href="{{ url_for('.pulpit', dni=o) }}" {% if o == dni %}aria-current="true"{% endif %}>{{ o }} dni</a>{% endfor %}
+    <a class="przycisk drugi" href="{{ url_for('.raport_csv', dni=dni) }}">Pobierz CSV</a>
+  </div>
+</div>
+<p class="cichy">{{ od.strftime('%d.%m.%Y') }} – {{ do.strftime('%d.%m.%Y') }}, zamówienia opłacone, wysłane i dostarczone</p>
+
+<dl class="wskazniki">
+  <div><dt>Przychód</dt><dd>{{ w.przychod_gr|zl }}</dd></div>
+  <div><dt>Zamówienia</dt><dd>{{ w.liczba }}</dd></div>
+  <div><dt>Średnie zamówienie</dt><dd>{{ w.srednia_gr|zl }}</dd></div>
+  <div><dt>Udzielone rabaty</dt><dd>{{ w.rabaty_gr|zl }}</dd></div>
+</dl>
+
+{% if w.liczba %}
+<section class="blok">
+  <h2>Przychód dzienny</h2>
+  <img src="{{ url_for('.wykres', nazwa='przychod', dni=dni) }}" alt="Wykres przychodu dziennego; dane w tabeli poniżej">
+  <details><summary>Dane w tabeli</summary>
+    <div class="tabela"><table>
+      <thead><tr><th>Dzień</th><th class="l">Zamówienia</th><th class="l">Przychód</th></tr></thead>
+      <tbody>{% for d in dzienny|reverse %}<tr><td>{{ d.data.strftime('%d.%m.%Y') }}</td><td class="l">{{ d.zamowienia }}</td><td class="l">{{ d.przychod_gr|zl }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+</section>
+<div class="rowne">
+  <section class="blok">
+    <h2>Bestsellery</h2>
+    <p class="cichy">Wartość sprzedaży przed rabatami</p>
+    <img src="{{ url_for('.wykres', nazwa='bestsellery', dni=dni) }}" alt="{% for b in bestsellery %}{{ b.nazwa }}: {{ b.wartosc_gr|zl }}. {% endfor %}">
+  </section>
+  <section class="blok">
+    <h2>Kategorie</h2>
+    <p class="cichy">Wartość sprzedaży przed rabatami</p>
+    <img src="{{ url_for('.wykres', nazwa='kategorie', dni=dni) }}" alt="{% for k in kategorie %}{{ k.kategoria }}: {{ k.wartosc_gr|zl }}, {{ k.udzial }}%. {% endfor %}">
+  </section>
+</div>
+{% else %}
+<p class="pusto">W tym okresie nie było sprzedaży.</p>
+{% endif %}
+
+{% if prognoza %}
+<section class="blok">
+  <h2>Prognoza na 14 dni: {{ prognoza.wartosci.sum()|int|zl }}</h2>
+  <p class="cichy">Trend liniowy i dzień tygodnia, na podstawie najwyżej 90 pełnych dni.
+  {% if ocena %}Średni błąd na ostatnich 14 dniach: {{ ocena.mae_modelu|int|zl }} dziennie, a przy zwykłej średniej {{ ocena.mae_sredniej|int|zl }}.{% endif %}</p>
+  <img src="{{ url_for('.wykres', nazwa='prognoza') }}" alt="Wykres sprzedaży z ostatnich 42 dni i prognozy na 14 dni">
+</section>
+{% endif %}
+
+{% if niski_stan %}
+<section class="blok">
+  <h2>Kończy się w magazynie</h2>
+  <ul class="lista">{% for p in niski_stan %}<li><a href="{{ url_for('.produkt', produkt_id=p.id) }}">{{ p.nazwa }}</a>: {{ p.stan }} szt.</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

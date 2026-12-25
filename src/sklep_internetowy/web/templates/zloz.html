@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "makra.html" import csrf, pole, podsumowanie %}
+{% block tytul %}Zamówienie | Ziarno i Liść{% endblock %}
+{% block tresc %}
+<h1>Dane do dostawy</h1>
+<form method="post" class="dwie">
+  <div>
+    {{ csrf() }}
+    {{ pole('klient', 'Imię i nazwisko', dane.klient, required=true, maxlength=100, autocomplete='name') }}
+    {{ pole('email', 'E-mail', dane.email, 'email', required=true, maxlength=120, autocomplete='email') }}
+    {{ pole('adres', 'Adres dostawy', dane.adres, required=true, maxlength=200, autocomplete='street-address', podpowiedz='Ulica i numer, kod pocztowy, miejscowość') }}
+  </div>
+  <aside class="panel">
+    <ul class="lista">{% for p in koszyk.pozycje %}<li>{{ p.ilosc }} × {{ p.nazwa }}</li>{% endfor %}</ul>
+    {{ podsumowanie(koszyk.produkty_gr, koszyk.dostawa_gr, koszyk.rabat_gr, koszyk.razem_gr, session.kod) }}
+    <button class="przycisk pelny">Zamawiam z obowiązkiem zapłaty</button>
+  </aside>
+</form>
+{% endblock %}

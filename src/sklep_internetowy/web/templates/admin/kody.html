@@ -1,0 +1,28 @@
+{% extends "admin/base.html" %}
+{% from "makra.html" import csrf, pole %}
+{% block tresc %}
+<h1>Kody rabatowe</h1>
+<div class="dwie">
+  <div class="tabela"><table>
+    <thead><tr><th>Kod</th><th>Rabat</th><th class="l">Od kwoty</th><th>Ważny do</th><th class="l">Użycia</th></tr></thead>
+    <tbody>{% for k in kody %}<tr>
+      <td><b>{{ k.kod }}</b></td><td>{{ k.rabat.opis }}</td><td class="l">{{ k.min_wartosc_gr|zl if k.min_wartosc_gr else '–' }}</td>
+      <td>{% if k.wazny_do %}{{ k.wazny_do.strftime('%d.%m.%Y') }}{{ ' (wygasł)' if k.wazny_do < dzis }}{% else %}bez terminu{% endif %}</td>
+      <td class="l">{{ k.uzyto }}{% if k.limit_uzyc %} / {{ k.limit_uzyc }}{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <form method="post" class="panel">
+    <h2>Nowy kod</h2>
+    {{ csrf() }}
+    {{ pole('kod', 'Kod', f.kod, required=true, maxlength=20) }}
+    <label class="pole"><span>Rodzaj</span><select name="rodzaj">
+      {% for w, o in [('procent','Procent od produktów'),('kwota','Kwota w zł'),('dostawa','Darmowa dostawa')] %}<option value="{{ w }}" {{ 'selected' if f.rodzaj == w }}>{{ o }}</option>{% endfor %}
+    </select></label>
+    {{ pole('wartosc', 'Wartość', f.wartosc, podpowiedz='Procent lub kwota; przy darmowej dostawie zostaw puste') }}
+    {{ pole('min_wartosc', 'Od kwoty (zł)', f.min_wartosc) }}
+    {{ pole('wazny_do', 'Ważny do', f.wazny_do, 'date') }}
+    {{ pole('limit_uzyc', 'Limit użyć', f.limit_uzyc, 'number', min=1) }}
+    <button class="przycisk pelny">Dodaj kod</button>
+  </form>
+</div>
+{% endblock %}

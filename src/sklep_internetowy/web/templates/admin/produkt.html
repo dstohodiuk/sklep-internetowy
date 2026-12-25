@@ -1,0 +1,18 @@
+{% extends "admin/base.html" %}
+{% from "makra.html" import csrf, pole %}
+{% block tresc %}
+<form method="post" class="waski">
+  <h1>{{ 'Edycja produktu' if p else 'Nowy produkt' }}</h1>
+  {{ csrf() }}
+  {{ pole('sku', 'SKU', f.get('sku', p.sku if p else ''), required=true, maxlength=20) }}
+  {{ pole('nazwa', 'Nazwa', f.get('nazwa', p.nazwa if p else ''), required=true, maxlength=100) }}
+  {{ pole('kategoria', 'Kategoria', f.get('kategoria', p.kategoria.nazwa if p else ''), required=true, maxlength=50, list='kategorie') }}
+  <datalist id="kategorie">{% for k in kategorie %}<option value="{{ k.nazwa }}">{% endfor %}</datalist>
+  {{ pole('cena', 'Cena (zł)', f.get('cena', p.cena_gr|zl if p else ''), required=true, podpowiedz='Na przykład 54,90') }}
+  {{ pole('stan', 'Stan magazynowy', f.get('stan', p.stan if p else 0), 'number', required=true, min=0) }}
+  <label class="pole"><span>Opis</span><textarea name="opis" rows="4">{{ f.get('opis', p.opis if p else '') }}</textarea></label>
+  {{ pole('kolor', 'Kolor ilustracji', f.get('kolor', p.kolor if p else '#2f6b4f'), 'color') }}
+  <label class="zaznacz"><input type="checkbox" name="aktywny" {{ 'checked' if ('aktywny' in f if f else (not p or p.aktywny)) }}> Widoczny w sklepie</label>
+  <button class="przycisk">Zapisz</button>
+</form>
+{% endblock %}

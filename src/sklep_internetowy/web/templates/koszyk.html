@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "makra.html" import csrf, podsumowanie %}
+{% block tytul %}Koszyk | Ziarno i Liść{% endblock %}
+{% block tresc %}
+<h1>Koszyk</h1>
+{% if koszyk.pozycje %}
+<div class="dwie">
+  <div class="tabela">
+  <table>
+    <thead><tr><th>Produkt</th><th class="l">Cena</th><th>Sztuki</th><th class="l">Wartość</th></tr></thead>
+    <tbody>
+    {% for p in koszyk.pozycje %}
+    <tr>
+      <td><a href="{{ url_for('sklep.produkt', produkt_id=p.produkt_id) }}">{{ p.nazwa }}</a></td>
+      <td class="l">{{ p.cena_gr|zl }}</td>
+      <td>
+        <form method="post" action="{{ url_for('sklep.zmien', produkt_id=p.produkt_id) }}" class="wiersz ciasny">
+          {{ csrf() }}
+          <input type="number" name="ilosc" value="{{ p.ilosc }}" min="1" max="99" aria-label="Liczba sztuk: {{ p.nazwa }}">
+          <button class="tekstowy">Zmień</button>
+          <button class="tekstowy" name="usun" value="1" formnovalidate>Usuń</button>
+        </form>
+      </td>
+      <td class="l">{{ p.wartosc_gr|zl }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <aside class="panel">
+    {{ podsumowanie(koszyk.produkty_gr, koszyk.dostawa_gr, koszyk.rabat_gr, koszyk.razem_gr, kod) }}
+    {% if koszyk.brakuje_do_darmowej_gr %}<p class="cichy">Do darmowej dostawy brakuje {{ koszyk.brakuje_do_darmowej_gr|zl }}.</p>{% endif %}
+    <form method="post" action="{{ url_for('sklep.kod') }}" class="wiersz">
+      {{ csrf() }}
+      <input name="kod" value="{{ kod or '' }}" placeholder="Kod rabatowy" aria-label="Kod rabatowy" maxlength="20">
+      <button class="przycisk drugi">Użyj</button>
+    </form>
+    <a class="przycisk pelny" href="{{ url_for('sklep.zloz') }}">Przejdź do zamówienia</a>
+  </aside>
+</div>
+{% else %}
+<p class="pusto">Koszyk jest pusty. <a href="{{ url_for('sklep.katalog') }}">Wróć do sklepu</a></p>
+{% endif %}
+{% endblock %}

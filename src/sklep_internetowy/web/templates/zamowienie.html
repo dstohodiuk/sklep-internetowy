@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "makra.html" import csrf, status, podsumowanie %}
+{% block tytul %}Zamówienie {{ z.numer }} | Ziarno i Liść{% endblock %}
+{% block tresc %}
+<h1>Zamówienie {{ z.numer }}</h1>
+<div class="dwie">
+  <div>
+    <p>{{ status(z.status) }} Złożone {{ z.utworzono.strftime('%d.%m.%Y o %H:%M') }}</p>
+    <div class="tabela"><table>
+      <thead><tr><th>Produkt</th><th class="l">Sztuki</th><th class="l">Wartość</th></tr></thead>
+      <tbody>{% for p in z.pozycje %}<tr><td>{{ p.nazwa }}</td><td class="l">{{ p.ilosc }}</td><td class="l">{{ p.wartosc_gr|zl }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p>Dostawa: {{ z.klient }}, {{ z.adres }}</p>
+    <p class="cichy">Zapisz adres tej strony, aby później sprawdzić status zamówienia.</p>
+  </div>
+  <aside class="panel">
+    {{ podsumowanie(z.produkty_gr, z.dostawa_gr, z.rabat_gr, z.razem_gr, z.kod.kod if z.kod) }}
+    {% if z.stan == Status.NOWE %}
+    <form method="post" action="{{ url_for('sklep.oplac', numer=z.numer) }}">
+      {{ csrf() }}<button class="przycisk pelny">Zapłać (symulacja)</button>
+    </form>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

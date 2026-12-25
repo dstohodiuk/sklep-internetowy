@@ -1,0 +1,10 @@
+SKU ;Nazwa;Kategoria;Cena;Stan;Opis;Kolor
+a-1;  Kawa   testowa ;kawa;1 234,50 zł;5;Pierwszy opis;#112233
+A-1;Kawa testowa;KAWA;54,90;7;Nowszy wiersz;niebieski
+b-2;Herbata;Herbata;28.5;0;;
+;Bez SKU;Kawa;10,00;1;;
+c-3;;Kawa;10,00;1;;
+d-4;Bez ceny;Kawa;;1;;
+e-5;Zła cena;Kawa;tanio;1;;
+f-6;Ujemny stan;Kawa;10,00;-3;;
+g-7;Za darmo;Kawa;0;1;;

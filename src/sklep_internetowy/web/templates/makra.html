@@ -1,0 +1,65 @@
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ token_csrf() }}">{% endmacro %}
+
+{% macro status(s) %}<span class="status s-{{ {'nowe':'nowe','opłacone':'oplacone','wysłane':'wyslane','dostarczone':'dostarczone','anulowane':'anulowane'}[s] }}">{{ s }}</span>{% endmacro %}
+
+{% macro pole(nazwa, etykieta, wartosc='', typ='text', podpowiedz='') %}
+<label class="pole"><span>{{ etykieta }}</span>
+  <input type="{{ typ }}" name="{{ nazwa }}" value="{{ wartosc }}" {{ kwargs|xmlattr }}>
+  {% if podpowiedz %}<small>{{ podpowiedz }}</small>{% endif %}
+</label>
+{% endmacro %}
+
+{# Ilustracja produktu rysowana w SVG: kształt wynika z nazwy lub kategorii, kolor z produktu. #}
+{% macro obrazek(p) %}
+<svg class="obrazek" viewBox="0 0 200 200" aria-hidden="true" style="--k:{{ p.kolor }}">
+  <ellipse cx="100" cy="172" rx="62" ry="7" class="cien"/>
+  {% if p.kategoria.nazwa == 'Kawa' %}
+  <path class="k" d="M58 46h84l6 118a6 6 0 0 1-6 6H58a6 6 0 0 1-6-6z"/>
+  <path class="ciemny" d="M58 46h84l-2-16H60z"/>
+  <path class="jasny" d="M55 92h90l3 44H52z"/>
+  <g class="k"><ellipse cx="100" cy="114" rx="11" ry="15" transform="rotate(28 100 114)"/></g>
+  <path class="kreska" d="M106 101c-10 8-2 16-12 26"/>
+  {% elif p.kategoria.nazwa == 'Herbata' %}
+  <rect class="k" x="56" y="56" width="88" height="114" rx="5"/>
+  <rect class="ciemny" x="53" y="38" width="94" height="24" rx="5"/>
+  <circle class="jasny" cx="100" cy="116" r="31"/>
+  <path class="k" d="M84 131c-3-22 10-34 33-33 1 22-11 35-33 33z"/>
+  <path class="kreska" d="M81 135l24-25"/>
+  {% elif 'Czajnicz' in p.nazwa %}
+  <path class="obrys" d="M142 88h8a20 20 0 0 1 0 46h-10"/>
+  <path class="k" d="M62 104L30 82l-8 8 38 52z"/>
+  <circle class="k" cx="100" cy="118" r="50"/>
+  <path class="ciemny" d="M68 80a40 26 0 0 1 64 0z"/><circle class="ciemny" cx="100" cy="56" r="8"/>
+  <path class="jasny" d="M86 88h28v36a14 14 0 0 1-28 0z"/>
+  {% elif 'Młynek' in p.nazwa %}
+  <path class="kreska uchwyt" d="M100 48V34h48"/><circle class="ciemny" cx="150" cy="34" r="9"/>
+  <path class="ciemny" d="M72 62a28 16 0 0 1 56 0z"/>
+  <rect class="k" x="70" y="62" width="60" height="62" rx="3"/>
+  <rect class="ciemny" x="66" y="112" width="68" height="12" rx="4"/>
+  <rect class="k" x="72" y="124" width="56" height="46" rx="6"/>
+  {% elif p.kategoria.nazwa == 'Naczynia' %}
+  <path class="obrys" d="M136 86h12a19 19 0 0 1 0 42h-14"/>
+  <path class="k" d="M52 66h88v62a40 40 0 0 1-40 40h-8a40 40 0 0 1-40-40z"/>
+  <ellipse class="ciemny" cx="96" cy="66" rx="44" ry="9"/>
+  <path class="para" d="M82 46c-7-9 7-13 0-24M108 46c-7-9 7-13 0-24"/>
+  {% elif 'Dripper' in p.nazwa %}
+  <path class="obrys" d="M140 72h10a13 13 0 0 1 0 28h-20"/>
+  <path class="k" d="M46 54h104l-36 66H82z"/>
+  <ellipse class="ciemny" cx="98" cy="54" rx="52" ry="9"/>
+  <rect class="ciemny" x="66" y="120" width="64" height="9" rx="4"/>
+  <path class="jasny" d="M74 133h48l8 37H66z"/>
+  {% else %}
+  <path class="k" d="M44 78l56 22v72l-56-22z"/><path class="ciemny" d="M156 78l-56 22v72l56-22z"/>
+  <path class="jasny" d="M44 78l56-22 56 22-56 22z"/>
+  {% endif %}
+</svg>
+{% endmacro %}
+
+{% macro podsumowanie(produkty, dostawa, rabat, razem, kod=None) %}
+<dl class="suma">
+  <div><dt>Produkty</dt><dd>{{ produkty|zl }}</dd></div>
+  <div><dt>Dostawa</dt><dd>{{ dostawa|zl if dostawa else 'gratis' }}</dd></div>
+  {% if rabat %}<div><dt>Rabat{% if kod %} ({{ kod }}){% endif %}</dt><dd>{{ (-rabat)|zl }}</dd></div>{% endif %}
+  <div class="razem"><dt>Razem</dt><dd>{{ razem|zl }}</dd></div>
+</dl>
+{% endmacro %}

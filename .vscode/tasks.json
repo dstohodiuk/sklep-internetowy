@@ -1,0 +1,13 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Uruchom sklep", "type": "shell", "command": "uv run sklep-internetowy", "problemMatcher": [] },
+    {
+      "label": "Testy z pokryciem",
+      "type": "shell",
+      "command": "uv run pytest --cov",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "makra.html" import obrazek, csrf %}
+{% block tytul %}{{ p.nazwa }} | Ziarno i Liść{% endblock %}
+{% block tresc %}
+<article class="produkt">
+  {{ obrazek(p) }}
+  <div>
+    <a href="{{ url_for('sklep.katalog', kategoria=p.kategoria_id) }}">{{ p.kategoria.nazwa }}</a>
+    <h1>{{ p.nazwa }}</h1>
+    <p>{{ p.opis }}</p>
+    <p class="cena duza">{{ p.cena_gr|zl }}</p>
+    {% if p.stan %}
+    <form method="post" action="{{ url_for('sklep.dodaj', produkt_id=p.id) }}" class="wiersz">
+      {{ csrf() }}
+      <input type="number" name="ilosc" value="1" min="1" max="{{ [p.stan, 99]|min }}" aria-label="Liczba sztuk">
+      <button class="przycisk">Dodaj do koszyka</button>
+    </form>
+    <p class="cichy">Dostępne: {{ p.stan }} szt.</p>
+    {% else %}
+    <p class="stan brak">Wyprzedane</p>
+    {% endif %}
+  </div>
+</article>
+{% endblock %}
