@@ -116,7 +116,7 @@ def wykres(nazwa: str):
     dni = _okres()
     if nazwa == "prognoza":
         dzienny, historia, dzien = _dane_prognozy()
-        fig = wykresy.wykres_prognozy(dzienny, prognozuj(historia, dzien).wartosci)
+        fig = wykresy.wykres_prognozy(dzienny, prognozuj(historia, dzien))
     elif nazwa == "przychod":
         zamowienia, od, do = _sprzedaz(raporty.ramka_zamowien, dni)
         fig = wykresy.wykres_przychodu(raporty.przychod_dzienny(zamowienia, od, do))

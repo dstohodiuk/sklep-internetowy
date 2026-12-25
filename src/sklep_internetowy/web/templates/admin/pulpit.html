@@ -51,9 +51,9 @@
 <p class="pusto">W tym okresie nie było sprzedaży.</p>
 {% endif %}
 
-{% if prognoza %}
+{% if prognoza is not none %}
 <section class="blok">
-  <h2>Prognoza na 14 dni: {{ prognoza.wartosci.sum()|int|zl }}</h2>
+  <h2>Prognoza na 14 dni: {{ prognoza.sum()|int|zl }}</h2>
   <p class="cichy">Trend liniowy i dzień tygodnia, na podstawie najwyżej 90 pełnych dni.
   {% if ocena %}Średni błąd na ostatnich 14 dniach: {{ ocena.mae_modelu|int|zl }} dziennie, a przy zwykłej średniej {{ ocena.mae_sredniej|int|zl }}.{% endif %}</p>
   <img src="{{ url_for('.wykres', nazwa='prognoza') }}" alt="Wykres sprzedaży z ostatnich 42 dni i prognozy na 14 dni">

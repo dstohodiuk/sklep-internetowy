@@ -16,19 +16,9 @@ MIN_DNI = 21
 
 
 @dataclass(frozen=True)
-class Prognoza:
-    wartosci: np.ndarray  # przewidywane kwoty na kolejne dni
-    trend_dzienny: float  # o ile przeciętnie zmienia się przychód z dnia na dzień
-
-
-@dataclass(frozen=True)
 class OcenaPrognozy:
     mae_modelu: float
     mae_sredniej: float
-
-    @property
-    def lepszy_od_sredniej(self) -> bool:
-        return self.mae_modelu < self.mae_sredniej
 
 
 def macierz_cech(start: int, ile: int, dzien_tygodnia: int) -> np.ndarray:
@@ -39,8 +29,8 @@ def macierz_cech(start: int, ile: int, dzien_tygodnia: int) -> np.ndarray:
     return np.column_stack([np.ones(ile), t, wskazniki]).astype(float)
 
 
-def prognozuj(historia: np.ndarray, dzien_tygodnia: int, horyzont: int = 14) -> Prognoza:
-    """Prognoza na ``horyzont`` dni.
+def prognozuj(historia: np.ndarray, dzien_tygodnia: int, horyzont: int = 14) -> np.ndarray:
+    """Przewidywane kwoty na kolejne ``horyzont`` dni.
 
     ``dzien_tygodnia`` to dzień pierwszej obserwacji (0 = poniedziałek).
     """
@@ -49,7 +39,7 @@ def prognozuj(historia: np.ndarray, dzien_tygodnia: int, horyzont: int = 14) -> 
         raise ZaMaloDanychError(f"Prognoza wymaga co najmniej {MIN_DNI} dni sprzedaży.")
     wspolczynniki, *_ = np.linalg.lstsq(macierz_cech(0, y.size, dzien_tygodnia), y, rcond=None)
     przyszlosc = macierz_cech(y.size, horyzont, dzien_tygodnia) @ wspolczynniki
-    return Prognoza(np.clip(przyszlosc, 0, None), float(wspolczynniki[1]))
+    return np.clip(przyszlosc, 0, None)
 
 
 def ocen_prognoze(historia: np.ndarray, dzien_tygodnia: int, test: int = 14) -> OcenaPrognozy:
@@ -58,7 +48,7 @@ def ocen_prognoze(historia: np.ndarray, dzien_tygodnia: int, test: int = 14) -> 
     if y.size < MIN_DNI + test:
         raise ZaMaloDanychError(f"Ocena prognozy wymaga co najmniej {MIN_DNI + test} dni.")
     uczace, prawdziwe = y[:-test], y[-test:]
-    model = prognozuj(uczace, dzien_tygodnia, test).wartosci
+    model = prognozuj(uczace, dzien_tygodnia, test)
     return OcenaPrognozy(
         mae_modelu=float(np.abs(prawdziwe - model).mean()),
         mae_sredniej=float(np.abs(prawdziwe - uczace.mean()).mean()),

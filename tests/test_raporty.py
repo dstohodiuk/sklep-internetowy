@@ -143,13 +143,12 @@ def szereg(dni, start=0):
 
 def test_prognoza_odtwarza_trend_i_dzien_tygodnia():
     wynik = prognozuj(szereg(42), dzien_tygodnia=2, horyzont=14)
-    np.testing.assert_allclose(wynik.wartosci, szereg(14, start=42))
-    assert wynik.trend_dzienny == pytest.approx(10)
+    np.testing.assert_allclose(wynik, szereg(14, start=42))
 
 
 def test_prognoza_nie_jest_ujemna():
     malejacy = np.linspace(1000, 0, 30)
-    assert (prognozuj(malejacy, 0, 30).wartosci >= 0).all()
+    assert (prognozuj(malejacy, 0, 30) >= 0).all()
 
 
 def test_macierz_cech():
@@ -160,7 +159,8 @@ def test_macierz_cech():
 
 
 def test_model_lepszy_od_sredniej_gdy_jest_trend():
-    assert ocen_prognoze(szereg(60), 2).lepszy_od_sredniej
+    ocena = ocen_prognoze(szereg(60), 2)
+    assert ocena.mae_modelu < ocena.mae_sredniej
 
 
 def test_za_malo_danych():
