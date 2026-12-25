@@ -1,7 +1,7 @@
 import io
 
 import pytest
-from conftest import DANE
+from conftest import DANE, dodaj
 
 from sklep_internetowy.model import StatusZamowienia
 
@@ -20,7 +20,7 @@ def test_katalog_i_wyszukiwanie(klient, kawa, kubek):
 
 def test_cala_sciezka_zakupu(klient, serwis, kawa):
     serwis.dodaj_kod("KAWA10", "procent", 10)
-    klient.post(f"/koszyk/dodaj/{kawa.id}", {"ilosc": 2})
+    klient.post("/koszyk/dodaj", {"wariant": kawa.id, "ilosc": 2})
     assert "KAWA10" in tekst(klient.post("/koszyk/kod", {"kod": "kawa10"}))
     assert "Dane do dostawy" in tekst(klient.get("/zamowienie"))
 
@@ -37,28 +37,30 @@ def test_cala_sciezka_zakupu(klient, serwis, kawa):
 
 
 def test_koszyk_nie_przyjmie_wiecej_niz_w_magazynie(klient, kubek):
-    klient.post(f"/koszyk/dodaj/{kubek.id}", {"ilosc": 2})
-    assert "dostępne 2 szt." in tekst(klient.post(f"/koszyk/dodaj/{kubek.id}", {"ilosc": 1}))
+    klient.post("/koszyk/dodaj", {"wariant": kubek.id, "ilosc": 2})
+    assert "dostępne 2 szt." in tekst(
+        klient.post("/koszyk/dodaj", {"wariant": kubek.id, "ilosc": 1})
+    )
     assert "dostępne 2 szt." in tekst(klient.post(f"/koszyk/zmien/{kubek.id}", {"ilosc": 5}))
 
 
 def test_zmiana_i_usuwanie_pozycji(klient, kawa):
-    klient.post(f"/koszyk/dodaj/{kawa.id}")
+    klient.post("/koszyk/dodaj", {"wariant": kawa.id})
     assert "150,00" in tekst(klient.post(f"/koszyk/zmien/{kawa.id}", {"ilosc": 3}))
     assert "Koszyk jest pusty" in tekst(klient.post(f"/koszyk/zmien/{kawa.id}", {"usun": 1}))
 
 
 def test_kod_znika_gdy_koszyk_przestaje_spelniac_warunek(klient, serwis, kawa):
     serwis.dodaj_kod("DUZY", "kwota", 1000, min_wartosc_gr=10_000)
-    klient.post(f"/koszyk/dodaj/{kawa.id}", {"ilosc": 2})
+    klient.post("/koszyk/dodaj", {"wariant": kawa.id, "ilosc": 2})
     klient.post("/koszyk/kod", {"kod": "DUZY"})
     strona = klient.post(f"/koszyk/zmien/{kawa.id}", {"ilosc": 1})
     assert "Rabat został usunięty" in tekst(strona)
 
 
 def test_wycofany_produkt_znika_z_koszyka(klient, serwis, kawa):
-    klient.post(f"/koszyk/dodaj/{kawa.id}")
-    kawa.aktywny = False
+    klient.post("/koszyk/dodaj", {"wariant": kawa.id})
+    kawa.produkt.aktywny = False
     serwis.sesja.commit()
     strona = tekst(klient.get("/koszyk"))
     assert "już nie sprzedajemy" in strona
@@ -66,7 +68,7 @@ def test_wycofany_produkt_znika_z_koszyka(klient, serwis, kawa):
 
 
 def test_bledny_formularz_zachowuje_wpisane_dane(klient, kawa):
-    klient.post(f"/koszyk/dodaj/{kawa.id}")
+    klient.post("/koszyk/dodaj", {"wariant": kawa.id})
     strona = tekst(klient.post("/zamowienie", DANE | {"email": "zly"}))
     assert "poprawny adres e-mail" in strona
     assert "Anna Testowa" in strona
@@ -81,11 +83,11 @@ def test_strony_bledow(klient, adres, kod):
 
 
 def test_formularz_bez_tokenu_csrf_jest_odrzucany(klient, kawa):
-    assert klient.http.post(f"/koszyk/dodaj/{kawa.id}").status_code == 400
+    assert klient.http.post("/koszyk/dodaj", data={"wariant": kawa.id}).status_code == 400
 
 
 def test_nazwa_produktu_jest_escapowana(klient, serwis):
-    serwis.zapisz_produkt(sku="X", nazwa="<script>", cena_gr=1, stan=1, kategoria="Kawa")
+    dodaj(serwis, "X", "<script>", 1, 1)
     assert "<script>" not in tekst(klient.get("/"))
 
 
@@ -106,20 +108,35 @@ def test_zle_haslo_i_wylogowanie(klient, admin):
 
 
 def test_panel_dodaje_i_edytuje_produkt(admin, serwis):
-    dane = {
-        "sku": "N-1", "nazwa": "Nowy", "kategoria": "Kawa", "cena": "12,50",
-        "stan": "3", "kolor": "#112233", "aktywny": "on",
-    }  # fmt: skip
-    assert "Zapisano: Nowy" in tekst(admin.post("/admin/produkty/nowy", dane))
-    produkt = serwis.produkty()[0]
-    assert produkt.cena_gr == 1250
-    formularz = admin.get(f"/admin/produkty/{produkt.id}")
-    assert "12,50" in tekst(formularz)
-    admin.post(f"/admin/produkty/{produkt.id}", dane | {"cena": "13"})
+    dane = {"nazwa": "Nowy", "kategoria": "Kawa", "kolor": "#112233", "aktywny": "on"}
+    strona = admin.post("/admin/produkty/nowy", dane)
+    assert "Zapisano: Nowy" in tekst(strona)
     assert "już istnieje" in tekst(admin.post("/admin/produkty/nowy", dane))
-    assert "liczbę całkowitą" in tekst(admin.post("/admin/produkty/nowy", dane | {"stan": "x"}))
+
+    adres = strona.request.path
+    wariant = {"sku": "N-1", "nazwa": "250 g", "cena": "12,50", "stan": "3"}
+    assert "12,50" in tekst(admin.post(f"{adres}/warianty", wariant))
+    assert "liczbę całkowitą" in tekst(admin.post(f"{adres}/warianty", wariant | {"stan": "x"}))
+    [produkt] = serwis.produkty()
+    admin.post(f"{adres}/warianty", wariant | {"id": produkt.warianty[0].id, "cena": "13"})
+    admin.post(adres, dane | {"nazwa": "Zmieniony"})
     serwis.sesja.expire_all()
-    assert produkt.cena_gr == 1300
+    assert (produkt.nazwa, produkt.cena_od_gr) == ("Zmieniony", 1300)
+
+
+def test_strona_produktu_pokazuje_warianty(klient, serwis, kawa):
+    serwis.zapisz_wariant(kawa.produkt_id, sku="K-1K", nazwa="1 kg", cena_gr=18_000, stan=0)
+    strona = tekst(klient.get(f"/produkt/{kawa.produkt_id}"))
+    assert "250 g" in strona
+    assert "wyprzedane" in strona
+    assert "od 50,00" in tekst(klient.get("/"))
+
+
+def test_promocja_2_w_cenie_1_w_koszyku(klient, serwis, kawa):
+    serwis.dodaj_kod("DUET", "2za1")
+    klient.post("/koszyk/dodaj", {"wariant": kawa.id, "ilosc": 3})
+    klient.post("/koszyk/kod", {"kod": "DUET"})
+    assert "114,99" in tekst(klient.get("/koszyk"))  # 150,00 − 50,00 + 14,99
 
 
 def test_panel_importuje_csv(admin, serwis):

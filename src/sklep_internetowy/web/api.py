@@ -15,12 +15,13 @@ bp = Blueprint("api", __name__, url_prefix="/api/v1")
 def _produkt(p: Produkt) -> dict:
     return {
         "id": p.id,
-        "sku": p.sku,
         "nazwa": p.nazwa,
         "opis": p.opis,
         "kategoria": p.kategoria.nazwa,
-        "cena_gr": p.cena_gr,
-        "stan": p.stan,
+        "warianty": [
+            {"id": w.id, "sku": w.sku, "nazwa": w.nazwa, "cena_gr": w.cena_gr, "stan": w.stan}
+            for w in p.warianty
+        ],
     }
 
 
@@ -31,7 +32,7 @@ def _zamowienie(z: Zamowienie) -> dict:
         "utworzono": z.utworzono.isoformat(timespec="seconds"),
         "pozycje": [
             {
-                "produkt_id": p.produkt_id,
+                "wariant_id": p.wariant_id,
                 "nazwa": p.nazwa,
                 "ilosc": p.ilosc,
                 "cena_gr": p.cena_gr,
@@ -80,11 +81,11 @@ def _pozycje(pozycje: object) -> dict[int, int]:
         raise BladWalidacjiError("Pole pozycje musi być listą.")
     zawartosc: dict[int, int] = {}
     for pozycja in pozycje:
-        if not isinstance(pozycja, dict) or type(pozycja.get("produkt_id")) is not int:
-            raise BladWalidacjiError("Każda pozycja musi mieć produkt_id i ilosc.")
-        produkt_id = pozycja["produkt_id"]
+        if not isinstance(pozycja, dict) or type(pozycja.get("wariant_id")) is not int:
+            raise BladWalidacjiError("Każda pozycja musi mieć wariant_id i ilosc.")
+        wariant_id = pozycja["wariant_id"]
         ilosc = sprawdz_ilosc(pozycja.get("ilosc"))
-        zawartosc[produkt_id] = sprawdz_ilosc(zawartosc.get(produkt_id, 0) + ilosc)
+        zawartosc[wariant_id] = sprawdz_ilosc(zawartosc.get(wariant_id, 0) + ilosc)
     return zawartosc
 
 

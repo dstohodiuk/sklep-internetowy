@@ -16,9 +16,9 @@
     {{ csrf() }}
     {{ pole('kod', 'Kod', f.kod, required=true, maxlength=20) }}
     <label class="pole"><span>Rodzaj</span><select name="rodzaj">
-      {% for w, o in [('procent','Procent od produktów'),('kwota','Kwota w zł'),('dostawa','Darmowa dostawa')] %}<option value="{{ w }}" {{ 'selected' if f.rodzaj == w }}>{{ o }}</option>{% endfor %}
+      {% for w, o in [('procent','Procent od produktów'),('kwota','Kwota w zł'),('dostawa','Darmowa dostawa'),('2za1','2 w cenie 1')] %}<option value="{{ w }}" {{ 'selected' if f.rodzaj == w }}>{{ o }}</option>{% endfor %}
     </select></label>
-    {{ pole('wartosc', 'Wartość', f.wartosc, podpowiedz='Procent lub kwota; przy darmowej dostawie zostaw puste') }}
+    {{ pole('wartosc', 'Wartość', f.wartosc, podpowiedz='Tylko dla procentu i kwoty') }}
     {{ pole('min_wartosc', 'Od kwoty (zł)', f.min_wartosc) }}
     {{ pole('wazny_do', 'Ważny do', f.wazny_do, 'date') }}
     {{ pole('limit_uzyc', 'Limit użyć', f.limit_uzyc, 'number', min=1) }}

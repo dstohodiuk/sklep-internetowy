@@ -27,29 +27,59 @@ class Kategoria(Model):
 
 
 class Produkt(Model):
+    """Wspólny opis. Cenę, SKU i stan magazynowy ma dopiero wariant."""
+
     __tablename__ = "produkty"
-    __table_args__ = (
-        CheckConstraint("cena_gr > 0", name="ck_produkt_cena"),
-        CheckConstraint("stan >= 0", name="ck_produkt_stan"),
-    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    sku: Mapped[str] = mapped_column(String(20), unique=True)
-    nazwa: Mapped[str] = mapped_column(String(100))
+    nazwa: Mapped[str] = mapped_column(String(100), unique=True)
     opis: Mapped[str] = mapped_column(default="")
-    cena_gr: Mapped[int]
-    stan: Mapped[int] = mapped_column(default=0)
     kolor: Mapped[str] = mapped_column(String(7), default="#2f6b4f")
     aktywny: Mapped[bool] = mapped_column(default=True)
     kategoria_id: Mapped[int] = mapped_column(ForeignKey("kategorie.id"), index=True)
 
     kategoria: Mapped[Kategoria] = relationship(back_populates="produkty")
+    warianty: Mapped[list[Wariant]] = relationship(
+        back_populates="produkt", order_by="Wariant.cena_gr, Wariant.id"
+    )
+
+    @property
+    def cena_od_gr(self) -> int:
+        return min((w.cena_gr for w in self.warianty), default=0)
+
+    @property
+    def stan(self) -> int:
+        return sum(w.stan for w in self.warianty)
+
+
+class Wariant(Model):
+    """To, co klient naprawdę kupuje, np. „Etiopia Yirgacheffe, 250 g”."""
+
+    __tablename__ = "warianty"
+    __table_args__ = (
+        UniqueConstraint("produkt_id", "nazwa", name="uq_wariant_nazwa"),
+        CheckConstraint("cena_gr > 0", name="ck_wariant_cena"),
+        CheckConstraint("stan >= 0", name="ck_wariant_stan"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    produkt_id: Mapped[int] = mapped_column(ForeignKey("produkty.id"))
+    sku: Mapped[str] = mapped_column(String(20), unique=True)
+    nazwa: Mapped[str] = mapped_column(String(50), default="")  # pusta, gdy wariant jest jeden
+    cena_gr: Mapped[int]
+    stan: Mapped[int] = mapped_column(default=0)
+
+    produkt: Mapped[Produkt] = relationship(back_populates="warianty")
+
+    @property
+    def pelna_nazwa(self) -> str:
+        return f"{self.produkt.nazwa}, {self.nazwa}" if self.nazwa else self.produkt.nazwa
 
 
 class KodRabatowy(Model):
     __tablename__ = "kody_rabatowe"
     __table_args__ = (
-        CheckConstraint("rodzaj IN ('procent', 'kwota', 'dostawa')", name="ck_kod_rodzaj"),
+        CheckConstraint("rodzaj IN ('procent', 'kwota', 'dostawa', '2za1')", name="ck_kod_rodzaj"),
         CheckConstraint("limit_uzyc IS NULL OR uzyto <= limit_uzyc", name="ck_kod_limit"),
     )
 
@@ -109,23 +139,23 @@ class Zamowienie(Model):
 
 
 class PozycjaZamowienia(Model):
-    """Relacja N-N zamówienie–produkt. Nazwa i cena są kopią z chwili zakupu."""
+    """Relacja N-N zamówienie–wariant. Nazwa i cena są kopią z chwili zakupu."""
 
     __tablename__ = "pozycje_zamowien"
     __table_args__ = (
-        UniqueConstraint("zamowienie_id", "produkt_id", name="uq_pozycja"),
+        UniqueConstraint("zamowienie_id", "wariant_id", name="uq_pozycja"),
         CheckConstraint("ilosc > 0", name="ck_pozycja_ilosc"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     zamowienie_id: Mapped[int] = mapped_column(ForeignKey("zamowienia.id"))
-    produkt_id: Mapped[int] = mapped_column(ForeignKey("produkty.id"))
-    nazwa: Mapped[str] = mapped_column(String(100))
+    wariant_id: Mapped[int] = mapped_column(ForeignKey("warianty.id"))
+    nazwa: Mapped[str] = mapped_column(String(160))
     cena_gr: Mapped[int]
     ilosc: Mapped[int]
 
     zamowienie: Mapped[Zamowienie] = relationship(back_populates="pozycje")
-    produkt: Mapped[Produkt] = relationship()
+    wariant: Mapped[Wariant] = relationship()
 
     @property
     def wartosc_gr(self) -> int:

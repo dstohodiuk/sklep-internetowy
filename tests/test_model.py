@@ -2,7 +2,13 @@ import pytest
 
 from sklep_internetowy.model import Koszyk, PozycjaKoszyka, StatusZamowienia, sprawdz_ilosc
 from sklep_internetowy.pieniadze import formatuj_zl, parsuj_zl
-from sklep_internetowy.rabaty import DarmowaDostawa, Rabat, RabatKwotowy, RabatProcentowy
+from sklep_internetowy.rabaty import (
+    DarmowaDostawa,
+    DwaWCenieJednego,
+    Rabat,
+    RabatKwotowy,
+    RabatProcentowy,
+)
 from sklep_internetowy.rabaty import utworz_rabat as utworz
 from sklep_internetowy.wyjatki import (
     BladWalidacjiError,
@@ -47,6 +53,9 @@ def test_formatowanie_i_parsowanie_sa_odwrotne():
     assert parsuj_zl(formatuj_zl(123456)) == 123456
 
 
+KOSZYK = [PozycjaKoszyka(1, "A", 2000, 3), PozycjaKoszyka(2, "B", 4000, 1)]  # 100 zł
+
+
 @pytest.mark.parametrize(
     ("rabat", "oczekiwany"),
     [
@@ -55,15 +64,22 @@ def test_formatowanie_i_parsowanie_sa_odwrotne():
         (RabatKwotowy(2000), 2000),
         (RabatKwotowy(50_000), 10_000),  # nie więcej niż wartość produktów
         (DarmowaDostawa(), 1499),
+        (DwaWCenieJednego(), 2000),  # z trzech sztuk A jedna gratis, B bez pary
     ],
 )
 def test_strategie_rabatow(rabat, oczekiwany):
     assert isinstance(rabat, Rabat)
-    assert rabat.oblicz(10_000, 1499) == oczekiwany
+    assert Koszyk(KOSZYK, rabat).rabat_gr == oczekiwany
+
+
+@pytest.mark.parametrize(("sztuki", "platne"), [(1, 1), (2, 1), (3, 2), (4, 2)])
+def test_dwa_w_cenie_jednego(sztuki, platne):
+    koszyk = Koszyk([PozycjaKoszyka(1, "A", 30_000, sztuki)], DwaWCenieJednego())
+    assert koszyk.razem_gr == platne * 30_000
 
 
 def test_rabat_procentowy_zaokragla_do_grosza():
-    assert RabatProcentowy(15).oblicz(333, 0) == 50  # 49,95 gr
+    assert Koszyk([PozycjaKoszyka(1, "A", 333, 1)], RabatProcentowy(15)).rabat_gr == 50  # 49,95
 
 
 @pytest.mark.parametrize(

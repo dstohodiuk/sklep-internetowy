@@ -12,7 +12,7 @@ def test_demo_tworzy_spojne_dane(serwis):
     assert len(ramka) == liczba > 30
     assert ramka["data"].max().date() < dzis
     # Generowanie historii nie zmienia stanów z cennika.
-    assert next(p.stan for p in serwis.produkty() if p.sku == "KAW-001") == 38
+    assert {w.sku: w.stan for p in serwis.produkty() for w in p.warianty}["KAW-001"] == 38
 
 
 @pytest.fixture

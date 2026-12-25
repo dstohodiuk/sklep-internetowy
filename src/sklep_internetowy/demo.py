@@ -8,7 +8,7 @@ from importlib.resources import files
 
 from .import_csv import wczytaj_csv, wyczysc_produkty
 from .model import StatusZamowienia
-from .modele import Produkt
+from .modele import Wariant
 from .serwis import SklepSerwis
 
 KLIENCI = [
@@ -29,13 +29,13 @@ def wypelnij(serwis: SklepSerwis, dzis: date | None = None, dni: int = 90) -> in
     serwis.importuj_produkty(wyczysc_produkty(surowe).produkty)
     serwis.dodaj_kod("KAWA10", "procent", 10)
     serwis.dodaj_kod("MINUS20", "kwota", 2000, min_wartosc_gr=15_000)
-    serwis.dodaj_kod("DOSTAWA0", "dostawa", limit_uzyc=100)
+    serwis.dodaj_kod("DOSTAWA0", "dostawa", limit_uzyc=500)
+    serwis.dodaj_kod("DUET", "2za1")
     serwis.dodaj_kod("LATO", "procent", 25, wazny_do=dzis - timedelta(days=30))
 
     # Historia przechodzi przez prawdziwą logikę zamówień, więc na jej czas powiększamy magazyn.
-    produkty = serwis.produkty()
-    stany = {p.id: p.stan for p in produkty}
-    popularnosc = [los.uniform(0.5, 3) for _ in produkty]
+    stany = {w.id: w.stan for p in serwis.produkty() for w in p.warianty}
+    popularnosc = [los.uniform(0.5, 3) for _ in stany]
     _ustaw_stany(serwis, dict.fromkeys(stany, 100_000))
 
     utworzone = 0
@@ -46,9 +46,9 @@ def wypelnij(serwis: SklepSerwis, dzis: date | None = None, dni: int = 90) -> in
             teraz = datetime.combine(dzien, time(los.randint(8, 21), los.randint(0, 59)))
             wybrane = los.choices(list(stany), weights=popularnosc, k=los.randint(1, 3))
             zamowienie = serwis.zloz_zamowienie(
-                {pid: los.choice([1, 1, 1, 2]) for pid in wybrane},
+                {wariant_id: los.choice([1, 1, 1, 2]) for wariant_id in wybrane},
                 *los.choice(KLIENCI),
-                kod=los.choice([None, None, None, "KAWA10"]),
+                kod=los.choice([None] * 7 + ["KAWA10", "KAWA10", "DUET", "DOSTAWA0"]),
                 teraz=teraz,
             )
             for krok, status in enumerate(_sciezka(los, (dzis - dzien).days), start=1):
@@ -71,6 +71,6 @@ def _sciezka(los: random.Random, wiek_dni: int) -> list[StatusZamowienia]:
 
 
 def _ustaw_stany(serwis: SklepSerwis, stany: dict[int, int]) -> None:
-    for produkt_id, stan in stany.items():
-        serwis.sesja.get(Produkt, produkt_id).stan = stan
+    for wariant_id, stan in stany.items():
+        serwis.sesja.get(Wariant, wariant_id).stan = stan
     serwis.sesja.commit()

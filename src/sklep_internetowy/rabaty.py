@@ -8,16 +8,20 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from .pieniadze import formatuj_zl
 from .wyjatki import BladWalidacjiError
+
+if TYPE_CHECKING:
+    from .model import Koszyk
 
 
 class Rabat(ABC):
     """Wspólny interfejs rabatów. Wszystkie kwoty są w groszach."""
 
     @abstractmethod
-    def oblicz(self, produkty_gr: int, dostawa_gr: int) -> int:
+    def oblicz(self, koszyk: Koszyk) -> int:
         """Zwraca kwotę rabatu, nigdy większą niż wartość tego, co jest rabatowane."""
 
     @property
@@ -34,8 +38,8 @@ class RabatProcentowy(Rabat):
         if not 1 <= self.procent <= 100:
             raise BladWalidacjiError("Rabat procentowy musi mieścić się w zakresie 1–100%.")
 
-    def oblicz(self, produkty_gr: int, dostawa_gr: int) -> int:
-        return (produkty_gr * self.procent + 50) // 100
+    def oblicz(self, koszyk: Koszyk) -> int:
+        return (koszyk.produkty_gr * self.procent + 50) // 100
 
     @property
     def opis(self) -> str:
@@ -50,8 +54,8 @@ class RabatKwotowy(Rabat):
         if self.kwota_gr <= 0:
             raise BladWalidacjiError("Kwota rabatu musi być dodatnia.")
 
-    def oblicz(self, produkty_gr: int, dostawa_gr: int) -> int:
-        return min(self.kwota_gr, produkty_gr)
+    def oblicz(self, koszyk: Koszyk) -> int:
+        return min(self.kwota_gr, koszyk.produkty_gr)
 
     @property
     def opis(self) -> str:
@@ -60,18 +64,31 @@ class RabatKwotowy(Rabat):
 
 @dataclass(frozen=True)
 class DarmowaDostawa(Rabat):
-    def oblicz(self, produkty_gr: int, dostawa_gr: int) -> int:
-        return dostawa_gr
+    def oblicz(self, koszyk: Koszyk) -> int:
+        return koszyk.dostawa_gr
 
     @property
     def opis(self) -> str:
         return "darmowa dostawa"
 
 
+@dataclass(frozen=True)
+class DwaWCenieJednego(Rabat):
+    """Co druga sztuka tego samego wariantu jest za darmo."""
+
+    def oblicz(self, koszyk: Koszyk) -> int:
+        return sum(p.cena_gr * (p.ilosc // 2) for p in koszyk.pozycje)
+
+    @property
+    def opis(self) -> str:
+        return "2 w cenie 1 (ten sam wariant)"
+
+
 RODZAJE_RABATOW = {
     "procent": RabatProcentowy,
     "kwota": RabatKwotowy,
     "dostawa": lambda _wartosc: DarmowaDostawa(),
+    "2za1": lambda _wartosc: DwaWCenieJednego(),
 }
 
 

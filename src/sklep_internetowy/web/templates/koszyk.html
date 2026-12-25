@@ -14,7 +14,7 @@
       <td><a href="{{ url_for('sklep.produkt', produkt_id=p.produkt_id) }}">{{ p.nazwa }}</a></td>
       <td class="l">{{ p.cena_gr|zl }}</td>
       <td>
-        <form method="post" action="{{ url_for('sklep.zmien', produkt_id=p.produkt_id) }}" class="wiersz ciasny">
+        <form method="post" action="{{ url_for('sklep.zmien', wariant_id=p.wariant_id) }}" class="wiersz ciasny">
           {{ csrf() }}
           <input type="number" name="ilosc" value="{{ p.ilosc }}" min="1" max="99" aria-label="Liczba sztuk: {{ p.nazwa }}">
           <button class="tekstowy">Zmień</button>

@@ -61,8 +61,8 @@ def utworz_demo(cel: Baza) -> int:
 def wypisz_raport(serwis: SklepSerwis, dni: int) -> None:
     do = date.today()
     od = do - timedelta(days=max(dni, 1) - 1)
-    zamowienia = raporty.sprzedaz_w_okresie(raporty.ramka_zamowien(serwis.sesja), od, do)
-    pozycje = raporty.sprzedaz_w_okresie(raporty.ramka_pozycji(serwis.sesja), od, do)
+    zamowienia = raporty.sprzedaz_w_okresie(raporty.ramka_zamowien(serwis.sesja, od, do), od, do)
+    pozycje = raporty.sprzedaz_w_okresie(raporty.ramka_pozycji(serwis.sesja, od, do), od, do)
     dane = raporty.wskazniki(zamowienia)
     print(f"\nSprzedaż {od:%d.%m.%Y} – {do:%d.%m.%Y}")
     print(f"  Zamówienia:         {dane['liczba']}")

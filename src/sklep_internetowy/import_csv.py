@@ -13,8 +13,8 @@ from .pieniadze import parsuj_zl
 from .wyjatki import BladWalidacjiError
 
 WYMAGANE = ["sku", "nazwa", "kategoria", "cena", "stan"]
-OPCJONALNE = ["opis", "kolor"]
-KOLUMNY_WYNIKU = ["sku", "nazwa", "kategoria", "cena_gr", "stan", "opis", "kolor"]
+OPCJONALNE = ["wariant", "opis", "kolor"]
+KOLUMNY_WYNIKU = ["sku", "nazwa", "wariant", "kategoria", "cena_gr", "stan", "opis", "kolor"]
 
 
 @dataclass(frozen=True)
@@ -71,6 +71,7 @@ def wyczysc_produkty(surowe: pd.DataFrame) -> WynikCzyszczenia:
     poprawne = (
         df["sku"].str.len().between(1, 20)
         & df["nazwa"].str.len().between(1, 100)
+        & df["wariant"].str.len().le(50)
         & df["kategoria"].str.len().between(1, 50)
         & df["cena_gr"].notna()
         & df["stan"].notna()

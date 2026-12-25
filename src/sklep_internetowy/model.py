@@ -61,10 +61,11 @@ def sprawdz_ilosc(ilosc: object) -> int:
 
 @dataclass(frozen=True)
 class PozycjaKoszyka:
-    produkt_id: int
+    wariant_id: int
     nazwa: str
     cena_gr: int
     ilosc: int
+    produkt_id: int | None = None  # do odnośnika na stronę produktu
 
     def __post_init__(self) -> None:
         sprawdz_ilosc(self.ilosc)
@@ -96,7 +97,7 @@ class Koszyk:
 
     @property
     def rabat_gr(self) -> int:
-        return self.rabat.oblicz(self.produkty_gr, self.dostawa_gr) if self.rabat else 0
+        return self.rabat.oblicz(self) if self.rabat else 0
 
     @property
     def razem_gr(self) -> int:

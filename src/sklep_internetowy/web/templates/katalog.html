@@ -28,7 +28,7 @@
     <a class="karta" href="{{ url_for('sklep.produkt', produkt_id=p.id) }}">
       {{ obrazek(p) }}
       <span class="nazwa">{{ p.nazwa }}</span>
-      <span class="cena">{{ p.cena_gr|zl }}</span>
+      <span class="cena">{{ 'od ' if p.warianty|length > 1 }}{{ p.cena_od_gr|zl }}</span>
       {% if p.stan == 0 %}<span class="stan brak">Wyprzedane</span>
       {% elif p.stan < 5 %}<span class="stan malo">Zostało {{ p.stan }} szt.</span>{% endif %}
     </a>

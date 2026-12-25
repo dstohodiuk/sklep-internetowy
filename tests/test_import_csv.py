@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from sklep_internetowy.import_csv import wczytaj_csv, wyczysc_produkty
-from sklep_internetowy.wyjatki import BladWalidacjiError
+from sklep_internetowy.wyjatki import BladWalidacjiError, DuplikatError
 
 PLIK = Path(__file__).with_name("dane_brudne.csv")
 
@@ -18,13 +18,14 @@ def test_czyszczenie_brudnego_pliku(brudne):
     wynik = wyczysc_produkty(brudne)
     oczekiwane = pd.DataFrame(
         {
-            "sku": ["A-1", "B-2"],
-            "nazwa": ["Kawa testowa", "Herbata"],
-            "kategoria": ["Kawa", "Herbata"],
-            "cena_gr": [5490, 2850],
-            "stan": [7, 0],
-            "opis": ["Nowszy wiersz", ""],
-            "kolor": ["", ""],
+            "sku": ["A-1", "A-2", "B-2"],
+            "nazwa": ["Kawa testowa", "Kawa testowa", "Herbata"],
+            "wariant": ["250 g", "1 kg", ""],
+            "kategoria": ["Kawa", "Kawa", "Herbata"],
+            "cena_gr": [5490, 15_000, 2850],
+            "stan": [7, 2, 0],
+            "opis": ["Nowszy wiersz", "", ""],
+            "kolor": ["", "", ""],
         }
     )
     pd.testing.assert_frame_equal(wynik.produkty, oczekiwane, check_dtype=False)
@@ -64,8 +65,23 @@ def test_pusty_plik():
 
 def test_import_dodaje_i_aktualizuje(serwis, brudne):
     czyste = wyczysc_produkty(brudne).produkty
-    assert serwis.importuj_produkty(czyste) == (2, 0)
+    assert serwis.importuj_produkty(czyste) == (3, 0)
     # Drugi plik bez opisów nie może skasować istniejących.
-    assert serwis.importuj_produkty(czyste.assign(stan=50, opis="")) == (0, 2)
-    kawa = serwis.produkty("Kawa testowa")[0]
-    assert (kawa.stan, kawa.opis) == (50, "Nowszy wiersz")
+    assert serwis.importuj_produkty(czyste.assign(stan=50, opis="")) == (0, 3)
+    [kawa] = serwis.produkty("Kawa testowa")
+    assert (kawa.stan, kawa.opis) == (100, "Nowszy wiersz")
+    assert [w.nazwa for w in kawa.warianty] == ["250 g", "1 kg"]
+
+
+def test_import_moze_zmienic_nazwe_produktu(serwis, brudne):
+    czyste = wyczysc_produkty(brudne).produkty
+    serwis.importuj_produkty(czyste)
+    serwis.importuj_produkty(czyste.assign(nazwa=["Nowa", "Nowa", "Herbata"]))
+    assert [p.nazwa for p in serwis.produkty(tylko_aktywne=False)] == ["Herbata", "Nowa"]
+
+
+def test_konflikt_wariantow_wycofuje_caly_import(serwis, brudne):
+    czyste = wyczysc_produkty(brudne).produkty
+    with pytest.raises(DuplikatError):
+        serwis.importuj_produkty(czyste.assign(wariant="250 g"))
+    assert serwis.produkty(tylko_aktywne=False) == []

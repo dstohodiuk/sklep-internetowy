@@ -1,12 +1,13 @@
 from datetime import date, datetime, timedelta
 
 import pytest
-from conftest import DANE
+from conftest import DANE, dodaj
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 
 from sklep_internetowy.baza import Baza
 from sklep_internetowy.model import StatusZamowienia
-from sklep_internetowy.modele import PozycjaZamowienia, Produkt
+from sklep_internetowy.modele import PozycjaZamowienia, Wariant
 from sklep_internetowy.serwis import SklepSerwis
 from sklep_internetowy.wyjatki import (
     BladWalidacjiError,
@@ -20,26 +21,71 @@ from sklep_internetowy.wyjatki import (
 S = StatusZamowienia
 
 
-def test_duplikat_sku_zglasza_wyjatek_domeny(serwis, kawa):
-    with pytest.raises(DuplikatError):
-        serwis.zapisz_produkt(sku="kaw-1", nazwa="Inna", cena_gr=1, stan=1, kategoria="Kawa")
+def test_duplikaty_zglaszaja_wyjatek_domeny(serwis, kawa):
+    pid = kawa.produkt_id
+    with pytest.raises(DuplikatError):  # to samo SKU
+        serwis.zapisz_wariant(pid, sku="kaw-1", nazwa="1 kg", cena_gr=1, stan=1)
+    with pytest.raises(DuplikatError):  # ta sama nazwa wariantu
+        serwis.zapisz_wariant(pid, sku="KAW-2", nazwa="250 g", cena_gr=1, stan=1)
+    with pytest.raises(DuplikatError):  # ta sama nazwa produktu
+        serwis.zapisz_produkt(nazwa="Kawa Żółta", kategoria="Kawa")
     assert len(serwis.produkty()) == 1  # sesja nadal działa
 
 
-def test_edycja_produktu(serwis, kawa):
-    serwis.zapisz_produkt(
-        produkt_id=kawa.id, sku="KAW-1", nazwa="Nowa", cena_gr=1, stan=3, kategoria="Herbata"
-    )
-    assert (kawa.nazwa, kawa.stan, kawa.kategoria.nazwa) == ("Nowa", 3, "Herbata")
+def test_warianty_maja_wlasne_ceny_i_stany(serwis, kawa):
+    kilo = serwis.zapisz_wariant(kawa.produkt_id, sku="KAW-1K", nazwa="1 kg", cena_gr=900, stan=3)
+    produkt = kawa.produkt
+    assert (produkt.cena_od_gr, produkt.stan) == (900, 13)
+    z = serwis.zloz_zamowienie({kawa.id: 1, kilo.id: 2}, **DANE)
+    assert (kawa.stan, kilo.stan) == (9, 1)
+    assert [p.nazwa for p in z.pozycje] == ["Kawa Żółta, 250 g", "Kawa Żółta, 1 kg"]
 
 
-@pytest.mark.parametrize(
-    "zmiana", [{"cena_gr": 0}, {"stan": -1}, {"nazwa": " "}, {"kolor": "red"}, {"sku": "X" * 21}]
-)
+def test_wariant_innego_produktu(serwis, kawa, kubek):
+    with pytest.raises(NieZnalezionoError):
+        serwis.zapisz_wariant(kawa.produkt_id, wariant_id=kubek.id, sku="X", cena_gr=1, stan=1)
+
+
+def test_produkt_bez_wariantow_nie_jest_w_sklepie(serwis):
+    serwis.zapisz_produkt(nazwa="Pusty", kategoria="Kawa")
+    assert serwis.produkty() == []
+    assert len(serwis.produkty(tylko_aktywne=False)) == 1
+
+
+def test_edycja_produktu_i_wariantu(serwis, kawa):
+    pid = kawa.produkt_id
+    serwis.zapisz_produkt(produkt_id=pid, nazwa="Nowa", kategoria="Herbata")
+    serwis.zapisz_wariant(pid, wariant_id=kawa.id, sku="KAW-9", cena_gr=1, stan=3)
+    assert (kawa.pelna_nazwa, kawa.stan, kawa.produkt.kategoria.nazwa) == ("Nowa", 3, "Herbata")
+
+
+@pytest.mark.parametrize("zmiana", [{"nazwa": " "}, {"kolor": "red"}, {"nazwa": "X" * 101}])
 def test_walidacja_produktu(serwis, zmiana):
-    dane = {"sku": "A", "nazwa": "A", "cena_gr": 1, "stan": 1, "kategoria": "A"}
     with pytest.raises(BladWalidacjiError):
-        serwis.zapisz_produkt(**dane | zmiana)
+        serwis.zapisz_produkt(**{"nazwa": "A", "kategoria": "A"} | zmiana)
+
+
+@pytest.mark.parametrize("zmiana", [{"cena_gr": 0}, {"stan": -1}, {"sku": " "}, {"sku": "X" * 21}])
+def test_walidacja_wariantu(serwis, kawa, zmiana):
+    with pytest.raises(BladWalidacjiError):
+        serwis.zapisz_wariant(kawa.produkt_id, **{"sku": "A", "cena_gr": 1, "stan": 1} | zmiana)
+
+
+@pytest.mark.parametrize("liczba", [1, 30])
+def test_katalog_nie_ma_problemu_n_plus_1(baza, serwis, liczba):
+    """Liczba zapytań SQL nie zależy od liczby produktów."""
+    for nr in range(liczba):
+        dodaj(serwis, f"S{nr}", f"Produkt {nr}", 100, 1)
+    serwis.sesja.expunge_all()
+    zapytania = []
+    event.listen(baza.silnik, "before_cursor_execute", lambda *a: zapytania.append(a[2]))
+    for p in serwis.produkty():
+        assert (p.kategoria.nazwa, p.cena_od_gr) == ("Kawa", 100)
+    assert len(zapytania) == 2
+
+
+def test_niski_stan(serwis, kawa, kubek):
+    assert serwis.niski_stan() == [kubek]
 
 
 def test_baza_pilnuje_ujemnego_stanu(serwis, kawa):
@@ -49,20 +95,21 @@ def test_baza_pilnuje_ujemnego_stanu(serwis, kawa):
 
 
 def test_baza_pilnuje_kluczy_obcych(serwis):
-    serwis.sesja.add(PozycjaZamowienia(zamowienie_id=9, produkt_id=9, nazwa="", cena_gr=1, ilosc=1))
+    serwis.sesja.add(PozycjaZamowienia(zamowienie_id=9, wariant_id=9, nazwa="", cena_gr=1, ilosc=1))
     with pytest.raises(IntegrityError):
         serwis.sesja.commit()
 
 
 def test_szukanie_ignoruje_wielkosc_polskich_liter(serwis, kawa, kubek):
-    assert serwis.produkty("żÓŁTA") == [kawa]
-    assert serwis.produkty("jaśmin") == [kawa]
+    assert serwis.produkty("żÓŁTA") == [kawa.produkt]
+    assert serwis.produkty("jaśmin") == [kawa.produkt]
 
 
 def test_filtr_kategorii_i_sortowanie(serwis, kawa, kubek):
-    assert serwis.produkty(kategoria_id=kubek.kategoria_id) == [kubek]
-    assert serwis.produkty(sortuj="cena-rosnaco") == [kubek, kawa]
-    assert serwis.produkty(sortuj="cena-malejaco") == [kawa, kubek]
+    k, n = kawa.produkt, kubek.produkt
+    assert serwis.produkty(kategoria_id=n.kategoria_id) == [n]
+    assert serwis.produkty(sortuj="cena-rosnaco") == [n, k]
+    assert serwis.produkty(sortuj="cena-malejaco") == [k, n]
 
 
 def test_zamowienie_zmniejsza_stan_i_zapisuje_kwoty(serwis, kawa, kubek):
@@ -94,13 +141,13 @@ def test_ostatniej_sztuki_nie_kupi_dwoch_klientow(tmp_path):
     baza.utworz_tabele()
     with baza.sesja() as s1, baza.sesja() as s2:
         pierwszy, drugi = SklepSerwis(s1), SklepSerwis(s2)
-        pid = pierwszy.zapisz_produkt(sku="A", nazwa="A", cena_gr=100, stan=1, kategoria="A").id
-        assert drugi.produkt(pid).stan == 1
+        pid = dodaj(pierwszy, "A", "A", 100, 1).id
+        assert drugi.wariant(pid).stan == 1
         s2.rollback()
         pierwszy.zloz_zamowienie({pid: 1}, **DANE)
         with pytest.raises(BrakMagazynowyError):
             drugi.zloz_zamowienie({pid: 1}, **DANE)
-        assert s1.get(Produkt, pid).stan == 0
+        assert s1.get(Wariant, pid).stan == 0
     baza.zamknij()
 
 

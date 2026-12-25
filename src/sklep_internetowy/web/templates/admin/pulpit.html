@@ -39,6 +39,14 @@
     <img src="{{ url_for('.wykres', nazwa='kategorie', dni=dni) }}" alt="{% for k in kategorie %}{{ k.kategoria }}: {{ k.wartosc_gr|zl }}, {{ k.udzial }}%. {% endfor %}">
   </section>
 </div>
+<section class="blok">
+  <h2>Skuteczność promocji</h2>
+  <p class="cichy">Zamówienia z kodem i bez kodu. Zestawienie nie mówi, czy klient kupił dzięki kodowi.</p>
+  <div class="tabela"><table>
+    <thead><tr><th>Kod</th><th class="l">Zamówienia</th><th class="l">Udział</th><th class="l">Przychód</th><th class="l">Średnie zamówienie</th><th class="l">Rabaty</th><th class="l">Przychód na 1 zł rabatu</th></tr></thead>
+    <tbody>{% for k in promocje %}<tr><td>{{ k.kod }}</td><td class="l">{{ k.zamowienia }}</td><td class="l">{{ (k.udzial|string).replace('.', ',') }}%</td><td class="l">{{ k.przychod_gr|zl }}</td><td class="l">{{ k.srednia_gr|zl }}</td><td class="l">{{ k.rabat_gr|zl }}</td><td class="l">{{ (k.przychod_na_zl|string).replace('.', ',') ~ ' zł' if k.rabat_gr else '–' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
 {% else %}
 <p class="pusto">W tym okresie nie było sprzedaży.</p>
 {% endif %}
@@ -55,7 +63,7 @@
 {% if niski_stan %}
 <section class="blok">
   <h2>Kończy się w magazynie</h2>
-  <ul class="lista">{% for p in niski_stan %}<li><a href="{{ url_for('.produkt', produkt_id=p.id) }}">{{ p.nazwa }}</a>: {{ p.stan }} szt.</li>{% endfor %}</ul>
+  <ul class="lista">{% for p in niski_stan %}<li><a href="{{ url_for('.produkt', produkt_id=p.produkt_id) }}">{{ p.pelna_nazwa }}</a>: {{ p.stan }} szt.</li>{% endfor %}</ul>
 </section>
 {% endif %}
 {% endblock %}

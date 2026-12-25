@@ -8,17 +8,26 @@
     <a href="{{ url_for('sklep.katalog', kategoria=p.kategoria_id) }}">{{ p.kategoria.nazwa }}</a>
     <h1>{{ p.nazwa }}</h1>
     <p>{{ p.opis }}</p>
-    <p class="cena duza">{{ p.cena_gr|zl }}</p>
-    {% if p.stan %}
-    <form method="post" action="{{ url_for('sklep.dodaj', produkt_id=p.id) }}" class="wiersz">
+    <form method="post" action="{{ url_for('sklep.dodaj') }}">
       {{ csrf() }}
-      <input type="number" name="ilosc" value="1" min="1" max="{{ [p.stan, 99]|min }}" aria-label="Liczba sztuk">
-      <button class="przycisk">Dodaj do koszyka</button>
+      {% set pierwszy = p.warianty|selectattr('stan')|first %}
+      <fieldset class="warianty">
+        <legend>{{ 'Wybierz wariant' if p.warianty|length > 1 else 'Cena' }}</legend>
+        {% for w in p.warianty %}
+        <label>
+          <input type="radio" name="wariant" value="{{ w.id }}" required {{ 'disabled' if not w.stan }} {{ 'checked' if pierwszy and w.id == pierwszy.id }}>
+          <span>{{ w.nazwa or p.nazwa }}<small>{{ 'dostępne ' ~ w.stan ~ ' szt.' if w.stan else 'wyprzedane' }}</small></span>
+          <b>{{ w.cena_gr|zl }}</b>
+        </label>
+        {% endfor %}
+      </fieldset>
+      {% if p.stan %}
+      <div class="wiersz">
+        <input type="number" name="ilosc" value="1" min="1" max="99" aria-label="Liczba sztuk">
+        <button class="przycisk">Dodaj do koszyka</button>
+      </div>
+      {% endif %}
     </form>
-    <p class="cichy">Dostępne: {{ p.stan }} szt.</p>
-    {% else %}
-    <p class="stan brak">Wyprzedane</p>
-    {% endif %}
   </div>
 </article>
 {% endblock %}

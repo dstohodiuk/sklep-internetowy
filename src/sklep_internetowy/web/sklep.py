@@ -6,28 +6,28 @@ from flask import Blueprint, flash, redirect, render_template, request, session,
 
 from ..model import Koszyk, StatusZamowienia, sprawdz_ilosc
 from ..wyjatki import KodRabatowyError, SklepError
-from .wspolne import serwis
+from .wspolne import liczba, serwis
 
 bp = Blueprint("sklep", __name__)
 
 
 def _zawartosc() -> dict[int, int]:
-    return {int(pid): ilosc for pid, ilosc in session.get("koszyk", {}).items()}
+    return {int(pid): ilosc for pid, ilosc in session.get("warianty", {}).items()}
 
 
 def _zapisz(zawartosc: dict[int, int]) -> None:
-    session["koszyk"] = {str(pid): ilosc for pid, ilosc in zawartosc.items()}
+    session["warianty"] = {str(pid): ilosc for pid, ilosc in zawartosc.items()}
 
 
 def w_koszyku() -> int:
-    return sum(session.get("koszyk", {}).values())
+    return sum(session.get("warianty", {}).values())
 
 
 def _koszyk() -> Koszyk:
     """Koszyk z sesji. Usuwa wycofane produkty i kod, który przestał działać."""
     zawartosc = _zawartosc()
     koszyk = serwis().koszyk(zawartosc)
-    dostepne = {p.produkt_id: p.ilosc for p in koszyk.pozycje}
+    dostepne = {p.wariant_id: p.ilosc for p in koszyk.pozycje}
     if dostepne != zawartosc:
         _zapisz(dostepne)
         flash("Usunęliśmy z koszyka produkty, których już nie sprzedajemy.", "info")
@@ -63,32 +63,33 @@ def koszyk():
     return render_template("koszyk.html", koszyk=_koszyk(), kod=session.get("kod"))
 
 
-@bp.post("/koszyk/dodaj/<int:produkt_id>")
-def dodaj(produkt_id: int):
+@bp.post("/koszyk/dodaj")
+def dodaj():
+    wariant = serwis().wariant(liczba(request.form.get("wariant", ""), "Wariant"))
     zawartosc = _zawartosc()
     try:
         ilosc = sprawdz_ilosc(request.form.get("ilosc", "1"))
-        ilosc = sprawdz_ilosc(zawartosc.get(produkt_id, 0) + ilosc)
-        serwis().sprawdz_dostepnosc(produkt_id, ilosc)
+        ilosc = sprawdz_ilosc(zawartosc.get(wariant.id, 0) + ilosc)
+        serwis().sprawdz_dostepnosc(wariant.id, ilosc)
     except ValueError as blad:  # BrakMagazynowyError i BladWalidacjiError
         flash(str(blad), "blad")
-        return redirect(url_for(".produkt", produkt_id=produkt_id))
-    _zapisz(zawartosc | {produkt_id: ilosc})
+        return redirect(url_for(".produkt", produkt_id=wariant.produkt_id))
+    _zapisz(zawartosc | {wariant.id: ilosc})
     flash("Dodano do koszyka.", "ok")
     return redirect(url_for(".koszyk"))
 
 
-@bp.post("/koszyk/zmien/<int:produkt_id>")
-def zmien(produkt_id: int):
+@bp.post("/koszyk/zmien/<int:wariant_id>")
+def zmien(wariant_id: int):
     zawartosc = _zawartosc()
     if "usun" in request.form:
-        zawartosc.pop(produkt_id, None)
+        zawartosc.pop(wariant_id, None)
         _zapisz(zawartosc)
-    elif produkt_id in zawartosc:
+    elif wariant_id in zawartosc:
         try:
             ilosc = sprawdz_ilosc(request.form.get("ilosc"))
-            serwis().sprawdz_dostepnosc(produkt_id, ilosc)
-            _zapisz(zawartosc | {produkt_id: ilosc})
+            serwis().sprawdz_dostepnosc(wariant_id, ilosc)
+            _zapisz(zawartosc | {wariant_id: ilosc})
         except ValueError as blad:
             flash(str(blad), "blad")
     return redirect(url_for(".koszyk"))
@@ -121,7 +122,7 @@ def zloz():
         except SklepError as blad:
             flash(str(blad), "blad")
         else:
-            session.pop("koszyk", None)
+            session.pop("warianty", None)
             session.pop("kod", None)
             return redirect(url_for(".zamowienie", numer=nowe.numer))
     koszyk = _koszyk()

@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import re
 import secrets
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime
 
 import pandas as pd
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, contains_eager, joinedload, selectinload
 
 from .model import Koszyk, PozycjaKoszyka, StatusZamowienia, sprawdz_ilosc
 from .modele import (
@@ -19,6 +19,7 @@ from .modele import (
     KodRabatowy,
     PozycjaZamowienia,
     Produkt,
+    Wariant,
     Zamowienie,
     ZmianaStatusu,
 )
@@ -32,10 +33,10 @@ from .wyjatki import (
     NieZnalezionoError,
 )
 
-SORTOWANIE = {
-    "nazwa": Produkt.nazwa.asc(),
-    "cena-rosnaco": Produkt.cena_gr.asc(),
-    "cena-malejaco": Produkt.cena_gr.desc(),
+SORTOWANIE: dict[str, tuple[Callable[[Produkt], int | str], bool]] = {
+    "nazwa": (lambda p: p.nazwa.casefold(), False),
+    "cena-rosnaco": (lambda p: p.cena_od_gr, False),
+    "cena-malejaco": (lambda p: p.cena_od_gr, True),
 }
 WZOR_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 WZOR_KOLORU = re.compile(r"#[0-9a-fA-F]{6}")
@@ -68,16 +69,21 @@ class SklepSerwis:
         sortuj: str = "nazwa",
         tylko_aktywne: bool = True,
     ) -> list[Produkt]:
-        zapytanie = select(Produkt).options(joinedload(Produkt.kategoria))
+        # selectinload pobiera wszystkie warianty jednym zapytaniem (bez problemu N+1).
+        zapytanie = select(Produkt).options(
+            joinedload(Produkt.kategoria), selectinload(Produkt.warianty)
+        )
         if tylko_aktywne:
-            zapytanie = zapytanie.where(Produkt.aktywny)
+            zapytanie = zapytanie.where(Produkt.aktywny, Produkt.warianty.any())
         if kategoria_id is not None:
             zapytanie = zapytanie.where(Produkt.kategoria_id == kategoria_id)
-        zapytanie = zapytanie.order_by(SORTOWANIE.get(sortuj, SORTOWANIE["nazwa"]))
-        produkty = list(self.sesja.scalars(zapytanie))
         # LIKE w SQLite nie łączy wielkich i małych polskich liter, więc filtrujemy tutaj.
         fraza = szukaj.strip().casefold()
-        return [p for p in produkty if fraza in f"{p.nazwa} {p.opis}".casefold()]
+        znalezione = [
+            p for p in self.sesja.scalars(zapytanie) if fraza in f"{p.nazwa} {p.opis}".casefold()
+        ]
+        klucz, malejaco = SORTOWANIE.get(sortuj, SORTOWANIE["nazwa"])
+        return sorted(znalezione, key=klucz, reverse=malejaco)
 
     def produkt(self, produkt_id: int, tylko_aktywny: bool = True) -> Produkt:
         produkt = self.sesja.get(Produkt, produkt_id)
@@ -85,13 +91,28 @@ class SklepSerwis:
             raise NieZnalezionoError("Nie ma takiego produktu.")
         return produkt
 
+    def wariant(self, wariant_id: int, tylko_aktywny: bool = True) -> Wariant:
+        wariant = self.sesja.get(Wariant, wariant_id)
+        if wariant is None or (tylko_aktywny and not wariant.produkt.aktywny):
+            raise NieZnalezionoError("Nie ma takiego wariantu produktu.")
+        return wariant
+
+    def niski_stan(self, prog: int = 5) -> list[Wariant]:
+        """Warianty widocznych produktów, których zostało mniej niż ``prog`` sztuk."""
+        return list(
+            self.sesja.scalars(
+                select(Wariant)
+                .join(Wariant.produkt)
+                .options(contains_eager(Wariant.produkt))
+                .where(Produkt.aktywny, Wariant.stan < prog)
+                .order_by(Wariant.stan, Produkt.nazwa)
+            )
+        )
+
     def zapisz_produkt(
         self,
         *,
-        sku: str,
         nazwa: str,
-        cena_gr: int,
-        stan: int,
         kategoria: str,
         opis: str = "",
         kolor: str = "#2f6b4f",
@@ -99,15 +120,11 @@ class SklepSerwis:
         produkt_id: int | None = None,
     ) -> Produkt:
         """Dodaje produkt albo zmienia istniejący (gdy podano ``produkt_id``)."""
-        sku, nazwa, kategoria = sku.strip().upper(), nazwa.strip(), kategoria.strip()
-        if not sku or not nazwa or not kategoria:
-            raise BladWalidacjiError("SKU, nazwa i kategoria są wymagane.")
-        if len(sku) > 20 or len(nazwa) > 100 or len(kategoria) > 50:
-            raise BladWalidacjiError("Zbyt długie SKU, nazwa lub kategoria.")
-        if cena_gr <= 0:
-            raise BladWalidacjiError("Cena musi być większa od zera.")
-        if not 0 <= stan <= MAKS_STAN:
-            raise BladWalidacjiError("Stan magazynowy jest poza dozwolonym zakresem.")
+        nazwa, kategoria = nazwa.strip(), kategoria.strip()
+        if not nazwa or not kategoria:
+            raise BladWalidacjiError("Nazwa i kategoria są wymagane.")
+        if len(nazwa) > 100 or len(kategoria) > 50:
+            raise BladWalidacjiError("Zbyt długa nazwa lub kategoria.")
         if not WZOR_KOLORU.fullmatch(kolor):
             raise BladWalidacjiError("Kolor musi mieć postać #rrggbb.")
 
@@ -116,13 +133,51 @@ class SklepSerwis:
             with self._transakcja():
                 with self.sesja.no_autoflush:
                     produkt.kategoria = self._kategoria(kategoria)
-                produkt.sku, produkt.nazwa, produkt.opis = sku, nazwa, opis.strip()
-                produkt.cena_gr, produkt.stan = cena_gr, stan
+                produkt.nazwa, produkt.opis = nazwa, opis.strip()
                 produkt.kolor, produkt.aktywny = kolor, aktywny
                 self.sesja.add(produkt)
         except IntegrityError:
-            raise DuplikatError(f"Produkt o SKU {sku} już istnieje.") from None
+            raise DuplikatError(f"Produkt „{nazwa}” już istnieje.") from None
         return produkt
+
+    def zapisz_wariant(
+        self,
+        produkt_id: int,
+        *,
+        sku: str,
+        cena_gr: int,
+        stan: int,
+        nazwa: str = "",
+        wariant_id: int | None = None,
+    ) -> Wariant:
+        """Dodaje wariant do produktu albo zmienia istniejący (gdy podano ``wariant_id``)."""
+        sku, nazwa = sku.strip().upper(), nazwa.strip()
+        if not sku:
+            raise BladWalidacjiError("SKU jest wymagane.")
+        if len(sku) > 20 or len(nazwa) > 50:
+            raise BladWalidacjiError("Zbyt długie SKU lub nazwa wariantu.")
+        if cena_gr <= 0:
+            raise BladWalidacjiError("Cena musi być większa od zera.")
+        if not 0 <= stan <= MAKS_STAN:
+            raise BladWalidacjiError("Stan magazynowy jest poza dozwolonym zakresem.")
+
+        produkt = self.produkt(produkt_id, False)
+        if wariant_id is None:
+            wariant = Wariant(produkt_id=produkt.id)
+        else:
+            wariant = self.wariant(wariant_id, False)
+            if wariant.produkt_id != produkt.id:
+                raise NieZnalezionoError("Ten wariant należy do innego produktu.")
+        try:
+            with self._transakcja():
+                wariant.sku, wariant.nazwa = sku, nazwa
+                wariant.cena_gr, wariant.stan = cena_gr, stan
+                self.sesja.add(wariant)
+        except IntegrityError:
+            raise DuplikatError(
+                f"SKU {sku} albo taki wariant tego produktu już istnieje."
+            ) from None
+        return wariant
 
     def _kategoria(self, nazwa: str) -> Kategoria:
         kategoria = self.sesja.scalar(select(Kategoria).where(Kategoria.nazwa == nazwa))
@@ -132,29 +187,46 @@ class SklepSerwis:
         return kategoria
 
     def importuj_produkty(self, ramka: pd.DataFrame) -> tuple[int, int]:
-        """Zapisuje oczyszczoną ramkę z ``import_csv``. Zwraca (dodane, zaktualizowane)."""
-        dodane = zaktualizowane = 0
-        with self._transakcja():
-            for wiersz in ramka.to_dict("records"):
-                produkt = self.sesja.scalar(select(Produkt).where(Produkt.sku == wiersz["sku"]))
-                if produkt is None:
-                    produkt = Produkt(sku=wiersz["sku"])
-                    dodane += 1
-                else:
-                    zaktualizowane += 1
-                with self.sesja.no_autoflush:
-                    produkt.kategoria = self._kategoria(wiersz["kategoria"])
-                produkt.nazwa = wiersz["nazwa"]
-                produkt.cena_gr = int(wiersz["cena_gr"])
-                produkt.stan = int(wiersz["stan"])
-                # Brak opisu lub koloru w pliku nie kasuje wartości zapisanych wcześniej.
-                if wiersz["opis"]:
-                    produkt.opis = wiersz["opis"]
-                if wiersz["kolor"]:
-                    produkt.kolor = wiersz["kolor"]
-                self.sesja.add(produkt)
-                self.sesja.flush()
-        return dodane, zaktualizowane
+        """Zapisuje oczyszczoną ramkę z ``import_csv``. Zwraca (dodane, zmienione) warianty.
+
+        Wiersz to jeden wariant, rozpoznawany po SKU. Wiersze o tej samej nazwie tworzą
+        jeden produkt.
+        """
+        dodane = zmienione = 0
+        try:
+            with self._transakcja():
+                for wiersz in ramka.to_dict("records"):
+                    wariant = self.sesja.scalar(select(Wariant).where(Wariant.sku == wiersz["sku"]))
+                    if wariant is None:
+                        wariant = Wariant(sku=wiersz["sku"])
+                        dodane += 1
+                    else:
+                        zmienione += 1
+                    with self.sesja.no_autoflush:
+                        wariant.produkt = self._produkt_z_importu(wiersz, wariant.produkt)
+                    wariant.nazwa = wiersz["wariant"]
+                    wariant.cena_gr = int(wiersz["cena_gr"])
+                    wariant.stan = int(wiersz["stan"])
+                    self.sesja.add(wariant)
+                    self.sesja.flush()
+        except IntegrityError:
+            raise DuplikatError(
+                "Plik zawiera dwa SKU dla tego samego wariantu produktu. Nic nie zapisano."
+            ) from None
+        return dodane, zmienione
+
+    def _produkt_z_importu(self, wiersz: Mapping, obecny: Produkt | None) -> Produkt:
+        """Produkt o nazwie z pliku; gdy takiego nie ma, zmienia nazwę obecnego lub tworzy nowy."""
+        produkt = self.sesja.scalar(select(Produkt).where(Produkt.nazwa == wiersz["nazwa"]))
+        produkt = produkt or obecny or Produkt()
+        produkt.nazwa = wiersz["nazwa"]
+        produkt.kategoria = self._kategoria(wiersz["kategoria"])
+        # Brak opisu lub koloru w pliku nie kasuje wartości zapisanych wcześniej.
+        if wiersz["opis"]:
+            produkt.opis = wiersz["opis"]
+        if wiersz["kolor"]:
+            produkt.kolor = wiersz["kolor"]
+        return produkt
 
     # ---------------------------------------------------------- kody rabatowe
 
@@ -204,23 +276,29 @@ class SklepSerwis:
     # ---------------------------------------------------- koszyk i zamówienia
 
     def koszyk(self, zawartosc: Mapping[int, int]) -> Koszyk:
-        """Buduje koszyk z par produkt → ilość, z aktualnymi cenami z bazy."""
+        """Buduje koszyk z par wariant → ilość, z aktualnymi cenami z bazy."""
         if not zawartosc:
             return Koszyk()
-        produkty = self.sesja.scalars(
-            select(Produkt).where(Produkt.id.in_(zawartosc), Produkt.aktywny).order_by(Produkt.id)
+        warianty = self.sesja.scalars(
+            select(Wariant)
+            .join(Wariant.produkt)
+            .options(contains_eager(Wariant.produkt))
+            .where(Wariant.id.in_(zawartosc), Produkt.aktywny)
+            .order_by(Wariant.id)
         )
         return Koszyk(
             [
-                PozycjaKoszyka(p.id, p.nazwa, p.cena_gr, sprawdz_ilosc(zawartosc[p.id]))
-                for p in produkty
+                PozycjaKoszyka(
+                    w.id, w.pelna_nazwa, w.cena_gr, sprawdz_ilosc(zawartosc[w.id]), w.produkt_id
+                )
+                for w in warianty
             ]
         )
 
-    def sprawdz_dostepnosc(self, produkt_id: int, ilosc: int) -> None:
-        produkt = self.produkt(produkt_id)
-        if ilosc > produkt.stan:
-            raise BrakMagazynowyError(produkt.nazwa, ilosc, produkt.stan)
+    def sprawdz_dostepnosc(self, wariant_id: int, ilosc: int) -> None:
+        wariant = self.wariant(wariant_id)
+        if ilosc > wariant.stan:
+            raise BrakMagazynowyError(wariant.pelna_nazwa, ilosc, wariant.stan)
 
     def zloz_zamowienie(
         self,
@@ -271,7 +349,7 @@ class SklepSerwis:
                 kod=uzyty_kod,
                 pozycje=[
                     PozycjaZamowienia(
-                        produkt_id=p.produkt_id, nazwa=p.nazwa, cena_gr=p.cena_gr, ilosc=p.ilosc
+                        wariant_id=p.wariant_id, nazwa=p.nazwa, cena_gr=p.cena_gr, ilosc=p.ilosc
                     )
                     for p in koszyk.pozycje
                 ],
@@ -283,13 +361,13 @@ class SklepSerwis:
     def _zdejmij_z_magazynu(self, pozycja: PozycjaKoszyka) -> None:
         # Warunek jest częścią UPDATE, więc dwóch klientów nie kupi tej samej ostatniej sztuki.
         wynik = self.sesja.execute(
-            update(Produkt)
-            .where(Produkt.id == pozycja.produkt_id, Produkt.stan >= pozycja.ilosc)
-            .values(stan=Produkt.stan - pozycja.ilosc)
+            update(Wariant)
+            .where(Wariant.id == pozycja.wariant_id, Wariant.stan >= pozycja.ilosc)
+            .values(stan=Wariant.stan - pozycja.ilosc)
         )
         if wynik.rowcount == 0:
             dostepne = self.sesja.scalar(
-                select(Produkt.stan).where(Produkt.id == pozycja.produkt_id)
+                select(Wariant.stan).where(Wariant.id == pozycja.wariant_id)
             )
             raise BrakMagazynowyError(pozycja.nazwa, pozycja.ilosc, dostepne or 0)
 
@@ -325,9 +403,9 @@ class SklepSerwis:
             if nowy is StatusZamowienia.ANULOWANE:
                 for pozycja in zamowienie.pozycje:
                     self.sesja.execute(
-                        update(Produkt)
-                        .where(Produkt.id == pozycja.produkt_id)
-                        .values(stan=Produkt.stan + pozycja.ilosc)
+                        update(Wariant)
+                        .where(Wariant.id == pozycja.wariant_id)
+                        .values(stan=Wariant.stan + pozycja.ilosc)
                     )
                 if zamowienie.kod_id is not None:
                     self.sesja.execute(

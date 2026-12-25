@@ -33,13 +33,14 @@ z ostatnich 90 dni. Aby zacząć od nowa, usuń plik `instance/sklep.db`.
 | `uv run sklep-internetowy raport --dni 30` | raport sprzedaży w konsoli |
 | `uv run pytest` | testy |
 | `uv run pytest --cov` | testy z pomiarem pokrycia |
+| `uv run python benchmarki/pomiar.py` | pomiary wydajności i profil |
 | `uv run ruff check` | kontrola stylu kodu |
 
 Ustawienia można zmienić zmiennymi środowiskowymi: `SKLEP_HASLO_ADMINA`, `SKLEP_BAZA` (ścieżka do
 pliku bazy) i `SKLEP_SECRET_KEY`.
 
-**Kody do wypróbowania:** `KAWA10` (−10%), `MINUS20` (−20 zł od 150 zł), `DOSTAWA0` (darmowa
-dostawa), `LATO` (wygasły, pokazuje obsługę błędu).
+**Kody do wypróbowania:** `KAWA10` (−10%), `MINUS20` (−20 zł od 150 zł), `DUET` (2 w cenie 1),
+`DOSTAWA0` (darmowa dostawa), `LATO` (wygasły, pokazuje obsługę błędu).
 
 ## Struktura
 
@@ -60,7 +61,8 @@ src/sklep_internetowy/
 ├── cli.py          polecenie sklep-internetowy
 └── web/            fabryka aplikacji Flask, blueprinty sklep / admin / api, szablony
 tests/              testy pytest
-docs/               zgłoszenie rozszerzeń i zrzuty ekranu
+benchmarki/         pomiary wydajności
+docs/               opis optymalizacji, zgłoszenie rozszerzeń, zrzuty ekranu
 ```
 
 Widoki tylko odczytują żądanie, wołają `SklepSerwis` i wybierają odpowiedź. Strona, API i dane demo
@@ -72,12 +74,13 @@ używają więc tej samej logiki.
 classDiagram
     class Rabat {
         <<abstract>>
-        +oblicz(produkty_gr, dostawa_gr) int
+        +oblicz(koszyk) int
         +opis str
     }
     Rabat <|-- RabatProcentowy
     Rabat <|-- RabatKwotowy
     Rabat <|-- DarmowaDostawa
+    Rabat <|-- DwaWCenieJednego
     class Koszyk {
         +produkty_gr
         +dostawa_gr
@@ -91,6 +94,8 @@ classDiagram
 ```
 
 - **Dziedziczenie i polimorfizm:** koszyk woła `rabat.oblicz(...)` i nie zna rodzaju rabatu.
+- **Produkt i wariant:** produkt ma wspólny opis, a cenę, SKU i stan magazynowy ma wariant
+  (np. 250 g i 1 kg).
 - **Kompozycja:** `Koszyk` składa się z obiektów `PozycjaKoszyka`.
 
 ### Wyjątki
@@ -130,7 +135,8 @@ i zwalnia użycie kodu rabatowego.
 ```mermaid
 erDiagram
     kategorie ||--o{ produkty : zawiera
-    produkty ||--o{ pozycje_zamowien : "jest w"
+    produkty ||--o{ warianty : "ma"
+    warianty ||--o{ pozycje_zamowien : "jest w"
     zamowienia ||--|{ pozycje_zamowien : "składa się z"
     kody_rabatowe |o--o{ zamowienia : "użyty w"
     zamowienia ||--|{ historia_statusow : "ma historię"
@@ -140,19 +146,24 @@ erDiagram
     }
     produkty {
         int id PK
-        string sku UK
-        string nazwa
+        string nazwa UK
         string opis
-        int cena_gr "CHECK > 0"
-        int stan "CHECK >= 0"
         string kolor
         bool aktywny
         int kategoria_id FK
     }
+    warianty {
+        int id PK
+        int produkt_id FK "UNIQUE z nazwa"
+        string sku UK
+        string nazwa
+        int cena_gr "CHECK > 0"
+        int stan "CHECK >= 0"
+    }
     kody_rabatowe {
         int id PK
         string kod UK
-        string rodzaj "CHECK: procent, kwota, dostawa"
+        string rodzaj "CHECK: procent, kwota, dostawa, 2za1"
         int wartosc
         int min_wartosc_gr
         date wazny_do
@@ -175,8 +186,8 @@ erDiagram
     }
     pozycje_zamowien {
         int id PK
-        int zamowienie_id FK "UNIQUE z produkt_id"
-        int produkt_id FK
+        int zamowienie_id FK "UNIQUE z wariant_id"
+        int wariant_id FK
         string nazwa
         int cena_gr
         int ilosc "CHECK > 0"
@@ -189,7 +200,7 @@ erDiagram
     }
 ```
 
-Relacja N-N między zamówieniami i produktami przechodzi przez `pozycje_zamowien`.
+Relacja N-N między zamówieniami i wariantami przechodzi przez `pozycje_zamowien`.
 
 Ważniejsze decyzje:
 
@@ -198,6 +209,14 @@ Ważniejsze decyzje:
   są wszystkie zmiany.
 - **Ostatnia sztuka:** warunek `stan >= ilosc` jest częścią `UPDATE`, więc nie kupi jej dwóch klientów.
 - **Nazwa i cena są kopiowane do pozycji**, dlatego zmiana cennika nie zmienia starych zamówień.
+
+## Raport sprzedaży i optymalizacja
+
+Panel pokazuje przychód w czasie, najlepsze produkty, kategorie i skuteczność promocji: ile zamówień
+użyło kodu, ile kosztowały rabaty i jaki przychód przypada na złotówkę rabatu.
+
+Najwolniejsze miejsca zostały znalezione profilerem i zmierzone przed zmianą i po niej: katalog 7,5×,
+raport 10×, macierz prognozy 21× szybciej. Szczegóły: [docs/optymalizacja.md](docs/optymalizacja.md).
 
 ## Rozszerzenia
 
@@ -213,7 +232,7 @@ Formularz zgłoszeniowy: [docs/zgloszenie_rozszerzen.md](docs/zgloszenie_rozszer
 | `GET /api/v1/zamowienia/<numer>` | zamówienie |
 
 ```pwsh
-$dane = @{ klient="Anna"; email="anna@example.com"; adres="Warszawa"; pozycje=@(@{produkt_id=1; ilosc=2}) }
+$dane = @{ klient="Anna"; email="anna@example.com"; adres="Warszawa"; pozycje=@(@{wariant_id=1; ilosc=2}) }
 Invoke-RestMethod http://127.0.0.1:5000/api/v1/zamowienia -Method Post -ContentType application/json -Body ($dane | ConvertTo-Json)
 ```
 
@@ -229,7 +248,7 @@ kwadratów, macierz cech liczona wektorowo). Obok prognozy widać jej średni b�
 
 ## Testy
 
-151 testów, pokrycie 97% (`uv run pytest --cov`). Każdy test dostaje świeżą bazę w pamięci (fixtures
+170 testów, pokrycie 97% (`uv run pytest --cov`). Każdy test dostaje świeżą bazę w pamięci (fixtures
 w `tests/conftest.py`). Testy używają parametryzacji, `tmp_path`, `monkeypatch`,
 `pandas.testing.assert_frame_equal` oraz celowo zabrudzonego pliku `tests/dane_brudne.csv`.
 

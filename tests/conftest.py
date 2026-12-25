@@ -25,18 +25,20 @@ def serwis(baza):
         yield SklepSerwis(sesja)
 
 
+def dodaj(serwis, sku, nazwa, cena_gr, stan, kategoria="Kawa", opis="", wariant=""):
+    """Tworzy produkt z jednym wariantem i zwraca ten wariant."""
+    produkt = serwis.zapisz_produkt(nazwa=nazwa, kategoria=kategoria, opis=opis)
+    return serwis.zapisz_wariant(produkt.id, sku=sku, nazwa=wariant, cena_gr=cena_gr, stan=stan)
+
+
 @pytest.fixture
 def kawa(serwis):
-    return serwis.zapisz_produkt(
-        sku="KAW-1", nazwa="Kawa Żółta", cena_gr=5000, stan=10, kategoria="Kawa", opis="Jaśmin"
-    )
+    return dodaj(serwis, "KAW-1", "Kawa Żółta", 5000, 10, opis="Jaśmin", wariant="250 g")
 
 
 @pytest.fixture
 def kubek(serwis):
-    return serwis.zapisz_produkt(
-        sku="NAC-1", nazwa="Kubek", cena_gr=3000, stan=2, kategoria="Naczynia"
-    )
+    return dodaj(serwis, "NAC-1", "Kubek", 3000, 2, "Naczynia")
 
 
 @pytest.fixture

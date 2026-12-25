@@ -40,7 +40,6 @@ def zamowienia():
 def pozycje():
     return pd.DataFrame(
         {
-            "sku": ["A", "B", "A", "C"],
             "nazwa": ["Kawa", "Kubek", "Kawa", "Herbata"],
             "kategoria": ["Kawa", "Naczynia", "Kawa", "Herbata"],
             "ilosc": [1, 1, 2, 1],
@@ -80,6 +79,24 @@ def test_bestsellery_i_kategorie(pozycje):
     assert kategorie["udzial"].tolist() == [50.0, 41.7, 8.3]
 
 
+def test_skutecznosc_promocji(zamowienia):
+    sprzedaz = raporty.sprzedaz_w_okresie(zamowienia, OD, DO)
+    wynik = raporty.skutecznosc_promocji(sprzedaz)
+    oczekiwane = pd.DataFrame(
+        {
+            "kod": ["bez kodu", "A"],
+            "zamowienia": [2, 1],
+            "przychod_gr": [5000, 2000],
+            "rabat_gr": [0, 100],
+            "udzial": [66.7, 33.3],
+            "srednia_gr": [2500, 2000],
+            "przychod_na_zl": [np.nan, 20.0],
+        }
+    )
+    pd.testing.assert_frame_equal(wynik, oczekiwane, check_dtype=False)
+    assert raporty.skutecznosc_promocji(sprzedaz.iloc[:0]).empty
+
+
 def test_eksport_csv_dla_polskiego_excela(zamowienia):
     sprzedaz = raporty.sprzedaz_w_okresie(zamowienia, OD, DO)
     dane = raporty.do_csv(raporty.przychod_dzienny(sprzedaz, OD, DO))
@@ -94,6 +111,20 @@ def test_ramki_z_bazy(serwis, kawa, kubek):
     assert pozycje["wartosc_gr"].sum() == z.produkty_gr
     zamowienia = raporty.sprzedaz_w_okresie(raporty.ramka_zamowien(serwis.sesja), OD, DO)
     assert zamowienia["razem_gr"].tolist() == [z.razem_gr]
+
+
+def test_baza_zwraca_tylko_zamowienia_z_okresu(serwis, kawa):
+    chwile = [
+        datetime(2026, 2, 28, 23, 59, 59),
+        datetime(2026, 3, 1),
+        datetime(2026, 3, 3, 23, 59, 59),
+        datetime(2026, 3, 4),
+    ]
+    for teraz in chwile:
+        serwis.zloz_zamowienie({kawa.id: 1}, teraz=teraz, **DANE)
+    for ramka in (raporty.ramka_zamowien, raporty.ramka_pozycji):
+        assert ramka(serwis.sesja, OD, DO)["data"].tolist() == chwile[1:3]
+        assert len(ramka(serwis.sesja)) == 4
 
 
 def test_puste_ramki_z_bazy(serwis):

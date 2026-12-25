@@ -64,16 +64,18 @@ def _okres() -> int:
 
 
 def _sprzedaz(ramka, dni: int):
+    """``ramka`` to jedna z funkcji ``raporty.ramka_*``."""
     do = date.today()
     od = do - timedelta(days=dni - 1)
-    return raporty.sprzedaz_w_okresie(ramka, od, do), od, do
+    return raporty.sprzedaz_w_okresie(ramka(serwis().sesja, od, do), od, do), od, do
 
 
 def _dane_prognozy():
     """Pełne dni z ostatnich 90. Dzisiejszy dzień jeszcze trwa, więc zaniżałby trend."""
-    ramka = raporty.ramka_zamowien(serwis().sesja)
     wczoraj = date.today() - timedelta(days=1)
-    sprzedaz = raporty.sprzedaz_w_okresie(ramka, wczoraj - timedelta(days=89), wczoraj)
+    od = wczoraj - timedelta(days=89)
+    ramka = raporty.ramka_zamowien(serwis().sesja, od, wczoraj)
+    sprzedaz = raporty.sprzedaz_w_okresie(ramka, od, wczoraj)
     if sprzedaz.empty:
         raise ZaMaloDanychError("Brak sprzedaży, na której można oprzeć prognozę.")
     dzienny = raporty.przychod_dzienny(sprzedaz, sprzedaz["data"].min().date(), wczoraj)
@@ -83,8 +85,8 @@ def _dane_prognozy():
 @bp.get("/")
 def pulpit():
     dni = _okres()
-    zamowienia, od, do = _sprzedaz(raporty.ramka_zamowien(serwis().sesja), dni)
-    pozycje, _, _ = _sprzedaz(raporty.ramka_pozycji(serwis().sesja), dni)
+    zamowienia, od, do = _sprzedaz(raporty.ramka_zamowien, dni)
+    pozycje, _, _ = _sprzedaz(raporty.ramka_pozycji, dni)
     prognoza = ocena = None
     try:
         _, historia, dzien = _dane_prognozy()
@@ -102,9 +104,10 @@ def pulpit():
         dzienny=raporty.przychod_dzienny(zamowienia, od, do).to_dict("records"),
         bestsellery=raporty.bestsellery(pozycje).to_dict("records"),
         kategorie=raporty.sprzedaz_kategorii(pozycje).to_dict("records"),
+        promocje=raporty.skutecznosc_promocji(zamowienia).to_dict("records"),
         prognoza=prognoza,
         ocena=ocena,
-        niski_stan=[p for p in serwis().produkty() if p.stan < 5],
+        niski_stan=serwis().niski_stan(),
     )
 
 
@@ -115,10 +118,10 @@ def wykres(nazwa: str):
         dzienny, historia, dzien = _dane_prognozy()
         fig = wykresy.wykres_prognozy(dzienny, prognozuj(historia, dzien).wartosci)
     elif nazwa == "przychod":
-        zamowienia, od, do = _sprzedaz(raporty.ramka_zamowien(serwis().sesja), dni)
+        zamowienia, od, do = _sprzedaz(raporty.ramka_zamowien, dni)
         fig = wykresy.wykres_przychodu(raporty.przychod_dzienny(zamowienia, od, do))
     elif nazwa in ("bestsellery", "kategorie"):
-        pozycje, _, _ = _sprzedaz(raporty.ramka_pozycji(serwis().sesja), dni)
+        pozycje, _, _ = _sprzedaz(raporty.ramka_pozycji, dni)
         if nazwa == "bestsellery":
             df, etykieta = raporty.bestsellery(pozycje), "nazwa"
         else:
@@ -134,7 +137,7 @@ def wykres(nazwa: str):
 @bp.get("/raport.csv")
 def raport_csv():
     dni = _okres()
-    zamowienia, od, do = _sprzedaz(raporty.ramka_zamowien(serwis().sesja), dni)
+    zamowienia, od, do = _sprzedaz(raporty.ramka_zamowien, dni)
     return Response(
         raporty.do_csv(raporty.przychod_dzienny(zamowienia, od, do)),
         mimetype="text/csv",
@@ -194,22 +197,37 @@ def produkt(produkt_id: int | None = None):
         try:
             zapisany = serwis().zapisz_produkt(
                 produkt_id=produkt_id,
-                sku=f.get("sku", ""),
                 nazwa=f.get("nazwa", ""),
                 kategoria=f.get("kategoria", ""),
                 opis=f.get("opis", ""),
-                cena_gr=parsuj_zl(f.get("cena", "")),
-                stan=liczba(f.get("stan", ""), "Stan magazynowy"),
                 kolor=f.get("kolor", ""),
                 aktywny="aktywny" in f,
             )
             flash(f"Zapisano: {zapisany.nazwa}.", "ok")
-            return redirect(url_for(".produkty"))
+            return redirect(url_for(".produkt", produkt_id=zapisany.id))
         except SklepError as blad:
             flash(str(blad), "blad")
     return render_template(
         "admin/produkt.html", p=p, f=request.form, kategorie=serwis().kategorie()
     )
+
+
+@bp.post("/produkty/<int:produkt_id>/warianty")
+def wariant(produkt_id: int):
+    f = request.form
+    try:
+        zapisany = serwis().zapisz_wariant(
+            produkt_id,
+            wariant_id=liczba(f["id"], "Wariant") if f.get("id") else None,
+            sku=f.get("sku", ""),
+            nazwa=f.get("nazwa", ""),
+            cena_gr=parsuj_zl(f.get("cena", "")),
+            stan=liczba(f.get("stan", ""), "Stan magazynowy"),
+        )
+        flash(f"Zapisano wariant {zapisany.sku}.", "ok")
+    except SklepError as blad:
+        flash(str(blad), "blad")
+    return redirect(url_for(".produkt", produkt_id=produkt_id))
 
 
 @bp.post("/produkty/import")
